@@ -1,0 +1,250 @@
+# Connector — TODO
+
+> Découpage de [`PRD.md`](PRD.md) en phases. Les identifiants entre crochets (ex. `[F2.1]`) renvoient aux exigences du PRD.
+> Légende : `[ ]` à faire · `[x]` fait · `[~]` en cours · ⛳ = point de validation par toi avant de passer à la suite.
+
+## Vue d'ensemble
+
+| Phase | Contenu | Livrable |
+|---|---|---|
+| 0 | Mise en place + 2 preuves techniques | Projet qui compile, risques majeurs levés |
+| 1 | **Interface complète** (données simulées) | App navigable à tester et valider ⛳ |
+| 2 | Connexion iPhone | Flux vidéo iPhone → PC |
+| 3 | Mode Webcam | « Connector Camera » dans les appels ⛳ |
+| 4 | Audio | Choix du micro, niveau, test |
+| 5 | Studio : enregistrement | Prises en pistes séparées |
+| 6 | Zoom au clic et curseur | Zooms enregistrés dans la timeline |
+| 7 | Bibliothèque, éditeur et rendu | Exports MP4 16:9 / 9:16 / 1:1 ⛳ |
+| 8 | Tests | Scénarios d'acceptation validés ⛳ |
+| 9 | Livraison | Installeur, v1.0 |
+| 10 | Bonus (après v1) | Prompteur, flou, sous-titres, USB… |
+
+---
+
+## Phase 0 — Mise en place et preuves techniques
+
+> Courte mais importante : on vérifie tout de suite les deux points qui pourraient remettre l'architecture en cause (R1, R2), pour ne pas construire l'interface sur une hypothèse fausse.
+
+### 0.1 Environnement
+- [x] Installer Rust (`rustup`, toolchain MSVC stable)
+- [x] Installer Visual Studio Build Tools (C++ desktop + SDK Windows 11) et CMake
+- [x] Vérifier WebView2 (présent sur Windows 11)
+- [x] `git init` du projet + `.gitignore` (build, pistes vidéo, `node_modules`, `target`)
+
+### 0.2 Squelette du dépôt
+- [ ] Créer `app/` : Tauri 2 + Svelte 5 + TypeScript + Vite
+- [x] Créer `phone/` : page web minimale (servie par l'app plus tard)
+- [x] Créer `vcam/` : projet CMake C++ de la DLL caméra virtuelle
+- [ ] Scripts de lancement (`npm run dev`, build vcam) + `.claude/launch.json` à jour
+
+### 0.3 Preuve A — caméra virtuelle `[F2.1]` `[R1]`
+- [x] DLL basée sur l'exemple Microsoft `VirtualCamera` qui diffuse une **mire animée**
+- [x] Enregistrement de la caméra (`MFCreateVirtualCamera`) depuis un petit exécutable de test
+- [x] Vérifier qu'elle apparaît dans : appli Caméra Windows, Meet (Chrome/Edge), Teams, Zoom, Discord (✔ MF, DirectShow, Meet, Teams ; Zoom/Discord à confirmer)
+- [x] Noter les résultats dans `docs/preuves.md` (et le repli DirectShow si une app ne la voit pas)
+
+### 0.4 Preuve B — iPhone → PC `[F2.2]` `[R2]`
+- [x] Page iPhone : `getUserMedia` caméra arrière 1080p30 + `VideoEncoder` H.264 temps réel
+- [x] Certificat HTTPS local de test installé sur l'iPhone
+- [x] Réception des paquets sur le PC (WebSocket), décodage, affichage
+- [x] **Mesure de latence** (chrono affiché à l'écran filmé par l'iPhone) + débit + images perdues
+- [x] Vérifier la bande Wi-Fi (2,4 / 5 GHz) et noter les résultats dans `docs/preuves.md`
+
+⛳ **Validation :** les deux preuves passent (ou un plan B est choisi ensemble).
+
+---
+
+## Phase 1 — Interface complète (données simulées)
+
+> Toute l'interface, fidèle à [`brand.md`](brand.md), branchée sur des **données simulées** (faux iPhone, faux vumètre, fausses prises). Tu la testes et la valides avant qu'on écrive la logique.
+
+### 1.1 Fondations
+- [ ] Jetons de design (`brand.md` §4) en variables CSS, thèmes clair / sombre, **suivi du thème Windows** `[F8.1]`
+- [ ] Polices Inter + JetBrains Mono embarquées
+- [ ] Icône de l'app « La Bulle » (`.ico` multi-tailles 16 → 256, tray, favicon page iPhone)
+- [ ] Fenêtre sans cadre : barre de titre personnalisée, boutons Windows, déplacement, matière Mica
+- [ ] Navigation : barre latérale (Webcam, Studio, Enregistrements, Audio, Préférences) + carte d'état iPhone
+- [ ] Couche « simulation » : faux services (iPhone, audio, enregistrement) derrière la même interface que les vrais
+
+### 1.2 Bibliothèque de composants
+- [ ] Boutons (principal, secondaire, simple), contrôle segmenté, interrupteur, curseur
+- [ ] Liste déroulante, boutons radio, groupe de réglages, pastille de statut, touche de raccourci
+- [ ] Bouton d'enregistrement, vumètre (compact + large), chrono
+- [ ] Toasts / bannières d'erreur, boîtes de dialogue de confirmation, états vides
+- [ ] Page de démonstration des composants (pour la revue)
+
+### 1.3 Écrans
+- [ ] **Premier lancement** : assistant (bienvenue → certificat → connexion iPhone → test caméra) `[F1.2]`
+- [ ] **Connecter un iPhone** : QR code, 3 étapes, aide installation du profil, états (attente, connecté, erreur réseau) `[F1.1]` `[F1.9]`
+- [ ] **Webcam** : aperçu, pastilles (caméra, résolution, latence), objectif 1× / 0,5×, résolution, miroir, recadrage, démarrage auto `[F2.4]` `[F2.7]`
+- [ ] **Studio** : aperçu composé, format 16:9 / 9:16 / 1:1, 6 mises en page, sources (écran, caméra, micro), zoom au clic, curseur lissé, barre d'enregistrement, compte à rebours, pause `[F4.1–F4.7]`
+- [ ] **Studio — réglage de mise en page** : taille, position, forme, marges, ombre, fond, modèles `[F4.4]`
+- [ ] **Enregistrements** : grille / liste des prises, vignettes, actions `[F6.1]`
+- [ ] **Éditeur** : lecteur, bande de timeline (mises en page, zooms), coupe début/fin, panneau d'export `[F6.2–F6.4]` `[F7.2]`
+- [ ] **File de rendu** : progression, temps restant, annulation `[F7.4]`
+- [ ] **Audio** : sources, vumètre large, gain, niveau automatique, réduction du bruit, test 5 s `[F3.1–F3.6]`
+- [ ] **Préférences** : thème, raccourcis, dossier, port, démarrage, réinitialiser l'appairage, journal `[F8]`
+- [ ] **Menu de la barre des tâches** `[F2.6]`
+- [ ] **Page iPhone** : écran de connexion, « Connecté », mode sombre/économie, erreurs (caméra refusée, PC introuvable) `[F1.7]`
+
+### 1.4 Finitions
+- [ ] Animations (120–200 ms), focus clavier, contrastes AA `[NF11]`
+- [ ] Tous les textes en français, tutoiement, messages d'erreur actionnables (`brand.md` §8)
+- [ ] Vérification aux tailles de fenêtre minimale / maximale et à 100 % / 125 % / 150 % d'échelle Windows
+
+⛳ **Validation :** tu testes l'app simulée, tu fais tes retours, on corrige jusqu'à ton feu vert.
+
+---
+
+## Phase 2 — Connexion iPhone (logique)
+
+- [ ] Cœur Rust : serveur HTTPS + WebSocket (port configurable) `[F1.1]`
+- [ ] Génération de l'autorité de certification locale + certificat pour l'IP du PC, export du profil iOS (`.mobileconfig`) `[F1.2]`
+- [ ] Jeton d'appairage dans le QR code, refus des appareils inconnus (§9 du PRD)
+- [ ] Règle de pare-feu (profil Privé) au premier lancement `[F1.8]`
+- [ ] Page iPhone : capture, encodage WebCodecs, envoi binaire horodaté, Wake Lock, batterie `[F1.3]` `[F1.7]`
+- [ ] PWA : manifeste, icône, mémorisation du PC connu `[F1.4]`
+- [ ] Protocole : messages de contrôle (changer d'objectif, de résolution, demander une image clé), ping de latence
+- [ ] Reconnexion automatique des deux côtés, gestion de changement d'IP `[F1.5]`
+- [ ] Débit adaptatif + abandon des images en retard jusqu'à la prochaine image clé `[R3]`
+- [ ] Statistiques de lien remontées à l'interface `[F1.6]`
+- [ ] Détection réseau isolé / public + message `[F1.9]`
+- [ ] Brancher l'écran « Connecter un iPhone » et la carte d'état sur les vraies données
+
+---
+
+## Phase 3 — Mode Webcam (logique)
+
+- [ ] Décodage H.264 matériel (Media Foundation, Quick Sync) → images NV12
+- [ ] Mémoire partagée app → DLL (anneau de 3 images + événement), format et horodatage
+- [ ] DLL caméra virtuelle : lecture de la mémoire partagée, formats 1080p / 720p, 30 i/s `[F2.1]` `[F2.2]`
+- [ ] Image d'attente quand l'iPhone est absent `[F2.3]`
+- [ ] Recadrage / zoom numérique / rotation appliqués côté PC (GPU) `[F2.4]`
+- [ ] Miroir sur l'aperçu local uniquement `[F2.4]`
+- [ ] Plusieurs apps simultanées sur la caméra `[F2.9]`
+- [ ] Enregistrement / désenregistrement de la caméra virtuelle (installation, désinstallation)
+- [ ] Barre des tâches : icône, menu, fermeture de fenêtre ≠ arrêt `[F2.6]`
+- [ ] Lancement au démarrage de Windows `[F2.7]`
+- [ ] Brancher l'écran Webcam sur les vraies données
+
+⛳ **Validation :** tu fais un vrai appel avec « Connector Camera ».
+
+---
+
+## Phase 4 — Audio (logique)
+
+- [ ] Énumération des micros WASAPI + micro iPhone, détection branchement / débranchement `[F3.1]`
+- [ ] Transport du micro iPhone avec la vidéo, même horloge `[F3.9]`
+- [ ] Chaîne de traitement : gain → réduction du bruit (RNNoise) → AGC / compresseur → limiteur `[F3.3–F3.5]`
+- [ ] Vumètre (crête + RMS) envoyé à l'interface à ~30 Hz `[F3.2]`
+- [ ] Gain mémorisé par périphérique `[F3.3]`
+- [ ] Test 5 s + réécoute `[F3.6]`
+- [ ] Capture du son système (loopback) en piste séparée `[F3.7]`
+- [ ] Brancher l'écran Audio sur les vraies données
+
+---
+
+## Phase 5 — Studio : enregistrement (logique)
+
+- [ ] Capture d'écran Windows.Graphics.Capture : écran, puis fenêtre et zone, multi-écrans `[F4.1]`
+- [ ] Exclusion de la fenêtre Connector de la capture `[F4.12]`
+- [ ] Horloge commune + horodatage de toutes les sources `[F4.9]`
+- [ ] Écriture des pistes : flux caméra copié (sans ré-encodage), écran H.264 Quick Sync, WAV micro / système `[F4.8]`
+- [ ] Écriture continue et récupérable après plantage `[NF8]`
+- [ ] Moteur de composition GPU (D3D11) pour l'aperçu en direct, à résolution réduite `[F4.5]` `[R4]`
+- [ ] Mises en page prédéfinies × formats (16:9, 9:16, 1:1) `[F4.2]` `[F4.3]`
+- [ ] Réglages de mise en page + modèles sauvegardés `[F4.4]`
+- [ ] Compte à rebours, pause / reprise, arrêt `[F4.6]`
+- [ ] Raccourcis globaux + changement de mise en page en cours de prise → `timeline.json` `[F4.7]`
+- [ ] Clap de calibration iPhone ↔ PC `[F4.9]`
+- [ ] Estimation et surveillance de l'espace disque `[F4.10]`
+- [ ] Tolérance aux décrochages de l'iPhone pendant la prise `[F4.11]`
+- [ ] Brancher l'écran Studio sur les vraies données
+
+---
+
+## Phase 6 — Zoom au clic et curseur (logique)
+
+- [ ] Hook souris bas niveau + enregistrement `souris.jsonl` (positions, clics)
+- [ ] Déclencheur Ctrl + clic droit (sans ouvrir de menu contextuel) + déclencheur configurable `[F5.1]`
+- [ ] Création des segments de zoom dans la timeline (début, fin, centre, facteur) `[F5.4]`
+- [ ] Calcul de la caméra virtuelle de zoom : animation amortie, suivi lissé du curseur, dézoom auto `[F5.2]` `[F5.3]`
+- [ ] Aperçu du zoom en direct dans le Studio
+- [ ] Capture d'écran sans curseur + curseur redessiné et lissé `[F5.5]`
+
+---
+
+## Phase 7 — Bibliothèque, éditeur et rendu (logique)
+
+- [ ] Indexation des prises, vignettes, tailles, suppression vers la corbeille `[F6.1]`
+- [ ] Dossier de stockage configurable `[F6.5]`
+- [ ] Lecteur de l'éditeur avec composition appliquée (même moteur que l'aperçu) `[F6.2]`
+- [ ] Modification des mises en page par segment, changement de format `[F6.2]`
+- [ ] Édition des zooms sur la timeline `[F6.3]`
+- [ ] Coupe début / fin, puis suppression de segments `[F6.4]`
+- [ ] Téléchargement de FFmpeg (avec accord) + vérification SHA-256 `[F7.5]`
+- [ ] Traduction timeline → graphe de filtres FFmpeg (mises en page, zooms, coupes, synchro) `[F7.1]`
+- [ ] Encodage `h264_qsv` + repli `libx264`, préréglages par format `[F7.1]` `[F7.2]`
+- [ ] Normalisation −14 LUFS `[F7.7]`
+- [ ] Multi-formats depuis une prise `[F7.3]`
+- [ ] File de rendu basse priorité, progression, annulation `[F7.4]`
+- [ ] Export des pistes brutes `[F7.6]`
+- [ ] Brancher les écrans Enregistrements, Éditeur et File de rendu sur les vraies données
+
+⛳ **Validation :** tu enregistres et exportes une vraie vidéo.
+
+---
+
+## Phase 8 — Tests
+
+### 8.1 Tests automatiques
+- [ ] Tests unitaires Rust : protocole, horloge et synchro, timeline, traduction vers FFmpeg, traitement audio
+- [ ] Tests de l'interface (composants et écrans clés)
+- [ ] Test de bout en bout du rendu : prise de référence → export → vérification durée, résolution, synchro
+
+### 8.2 Mesures (cibles `PRD.md` §7)
+- [ ] Latence de bout en bout (méthode du chrono filmé) `[NF1]`
+- [ ] Images perdues sur 30 min `[NF2]`
+- [ ] RAM et CPU en Webcam et en Studio `[NF3]` `[NF4]`
+- [ ] Temps de démarrage et de reconnexion `[NF6]`
+- [ ] Décalage son / image dans les exports `[NF7]`
+- [ ] Durée de rendu de 10 min de vidéo
+
+### 8.3 Scénarios réels
+- [ ] Appels de 30 min dans Meet, Teams, Zoom, Discord
+- [ ] Coupure Wi-Fi / verrouillage de l'iPhone / mise en veille du PC pendant un appel et pendant une prise
+- [ ] Plantage simulé pendant une prise → récupération des pistes `[NF8]`
+- [ ] Disque presque plein
+- [ ] Les 7 critères d'acceptation de `PRD.md` §11
+
+⛳ **Validation :** tous les critères d'acceptation passent.
+
+---
+
+## Phase 9 — Livraison
+
+- [ ] Build de production Tauri (taille ≤ ~15 Mo) `[NF5]`
+- [ ] Installeur (NSIS ou MSI) : installation de l'app, enregistrement de la DLL caméra (une fois, en admin), règle de pare-feu, raccourcis
+- [ ] Désinstallation propre (caméra, pare-feu, démarrage auto)
+- [ ] Icônes finales, nom et version dans Windows
+- [ ] Guide de démarrage court (`docs/guide.md`) : premier appairage, certificat iPhone, conseils Wi-Fi
+- [ ] Version **v1.0** taguée dans Git
+
+---
+
+## Phase 10 — Bonus (après la v1)
+
+- [ ] Prompteur `[F9.1]`
+- [ ] Flou / remplacement d'arrière-plan au rendu `[F9.2]`
+- [ ] Sous-titres automatiques (whisper.cpp) `[F9.3]`
+- [ ] Mise en valeur des clics, zoom automatique suggéré `[F5.6]` `[F5.7]`
+- [ ] Micro traité vers câble audio virtuel pour les appels `[F3.8]`
+- [ ] Réglages caméra avancés depuis le PC `[F2.5]`
+- [ ] Connexion USB `[F9.4]`
+- [ ] App iPhone native `[F9.5]`
+
+---
+
+## Plus tard — Intégration de Claude
+
+Sujet séparé (voir `PRD.md` §12). Il sera cadré dans son propre PRD une fois la v1 validée. Rien à faire maintenant.

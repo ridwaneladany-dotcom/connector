@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connector — Analyse de l'idée</title>
+<style>
+  :root{
+    --bg:#0e1116; --bg2:#151a22; --card:#1a2029; --line:#2a3240;
+    --txt:#e6e9ef; --muted:#9aa4b2; --dim:#6b7585;
+    --acc:#5b9dff; --acc2:#7ee0b5; --warn:#ffb454; --bad:#ff6b6b;
+    --screen:#3a4458; --cam:#5b9dff;
+    --r:12px; --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  a{color:var(--acc)}
+  code{font-family:var(--mono);font-size:.88em;background:#232b37;padding:.1em .4em;border-radius:5px}
+  .wrap{display:grid;grid-template-columns:240px minmax(0,1fr);gap:48px;max-width:1240px;margin:0 auto;padding:40px 24px 120px}
+  nav{position:sticky;top:24px;align-self:start;font-size:14px}
+  nav .brand{font-weight:700;font-size:15px;margin-bottom:14px;letter-spacing:.02em}
+  nav .brand span{color:var(--acc)}
+  nav ol{list-style:none;margin:0;padding:0;counter-reset:n}
+  nav li{counter-increment:n}
+  nav a{display:block;padding:5px 10px;border-left:2px solid var(--line);color:var(--muted);text-decoration:none}
+  nav a::before{content:counter(n,decimal-leading-zero) "  ";color:var(--dim);font-family:var(--mono);font-size:12px}
+  nav a:hover{color:var(--txt);border-color:var(--acc)}
+  main{min-width:0}
+  header.hero{padding:8px 0 28px;border-bottom:1px solid var(--line);margin-bottom:12px}
+  .eyebrow{font-family:var(--mono);font-size:12px;color:var(--acc2);letter-spacing:.12em;text-transform:uppercase}
+  h1{font-size:40px;line-height:1.15;margin:10px 0 14px;letter-spacing:-.02em}
+  h2{font-size:26px;margin:64px 0 6px;letter-spacing:-.01em;scroll-margin-top:24px}
+  h2 .num{font-family:var(--mono);color:var(--dim);font-size:15px;margin-right:10px;font-weight:400}
+  h3{font-size:18px;margin:28px 0 8px}
+  .lead{color:var(--muted);font-size:18px;max-width:760px}
+  .sub{color:var(--muted);margin:0 0 18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px 22px;margin:16px 0}
+  .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+  .grid2 .card,.grid3 .card{margin:0}
+  .tag{display:inline-block;font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid currentColor;letter-spacing:.04em;text-transform:uppercase}
+  .ok{color:var(--acc2)} .warn{color:var(--warn)} .bad{color:var(--bad)} .info{color:var(--acc)}
+  .verdict{border-left:4px solid var(--acc2);background:linear-gradient(90deg,rgba(126,224,181,.08),transparent 60%)}
+  .verdict h3{margin-top:0}
+  .callout{border-left:4px solid var(--warn);background:linear-gradient(90deg,rgba(255,180,84,.08),transparent 60%)}
+  .callout.red{border-left-color:var(--bad);background:linear-gradient(90deg,rgba(255,107,107,.08),transparent 60%)}
+  ul.tight{margin:6px 0;padding-left:20px} ul.tight li{margin:4px 0}
+  table{width:100%;border-collapse:collapse;font-size:14.5px;margin:12px 0}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:12.5px;text-transform:uppercase;letter-spacing:.06em}
+  tr.pick td{background:rgba(91,157,255,.07)}
+  tr.pick td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
+  .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--card)}
+  .tablewrap table{margin:0}
+  /* architecture diagram */
+  .arch{display:grid;grid-template-columns:1fr 70px 1.6fr;align-items:stretch;gap:0;margin-top:8px}
+  .box{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .box h4{margin:0 0 6px;font-size:14px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  .box .blk{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:14px}
+  .box .blk b{color:var(--txt)} .box .blk small{display:block;color:var(--dim);font-size:12.5px}
+  .blk.hl{border-color:var(--acc)}
+  .wire{display:flex;flex-direction:column;justify-content:center;align-items:center;font-family:var(--mono);font-size:11px;color:var(--acc2);text-align:center}
+  .wire .line{width:100%;height:2px;background:repeating-linear-gradient(90deg,var(--acc2) 0 6px,transparent 6px 10px);margin:6px 0}
+  .pcgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  /* latency bar */
+  .lat{display:flex;height:38px;border-radius:8px;overflow:hidden;margin:14px 0 6px;font-size:12px;font-family:var(--mono)}
+  .lat div{display:flex;align-items:center;justify-content:center;color:#0e1116;font-weight:600;white-space:nowrap;overflow:hidden}
+  .latlegend{display:flex;justify-content:space-between;color:var(--dim);font-family:var(--mono);font-size:12px}
+  /* layout previews */
+  .layouts{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px;margin-top:12px}
+  .lay{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+  .lay .frame{position:relative;aspect-ratio:16/9;background:#0a0d12;border-radius:6px;overflow:hidden;border:1px solid var(--line)}
+  .lay .frame.v{aspect-ratio:9/16;width:56%;margin:0 auto}
+  .lay .s,.lay .c{position:absolute;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:10px;font-family:var(--mono)}
+  .lay .s{background:var(--screen);color:#c9d2e0}
+  .lay .c{background:var(--cam);color:#08111f}
+  .lay .c.round{border-radius:50%}
+  .lay p{margin:8px 0 0;font-size:13.5px} .lay p small{color:var(--dim)}
+  /* phases */
+  .phases{display:grid;gap:12px}
+  .phase{display:grid;grid-template-columns:110px 1fr;gap:16px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px}
+  .phase .ph{font-family:var(--mono);color:var(--acc);font-size:13px}
+  .phase .ph b{display:block;font-size:22px;color:var(--txt)}
+  .phase h4{margin:0 0 4px}
+  /* questions */
+  .q{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;margin:14px 0}
+  .q .qh{display:flex;gap:12px;align-items:baseline}
+  .q .qid{font-family:var(--mono);color:var(--acc);font-size:13px;flex:none}
+  .q .qt{font-weight:600}
+  .q .why{color:var(--muted);font-size:14px;margin:4px 0 10px 40px}
+  .opts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px 40px}
+  .opts label{display:flex;align-items:center;gap:6px;background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:14px;cursor:pointer}
+  .opts input{accent-color:var(--acc)}
+  .opts label:has(input:checked){border-color:var(--acc);background:rgba(91,157,255,.12)}
+  textarea{width:calc(100% - 40px);margin-left:40px;min-height:64px;background:var(--bg2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:inherit;font-size:14.5px;resize:vertical}
+  textarea:focus{outline:2px solid var(--acc);outline-offset:-1px}
+  .savebar{position:sticky;bottom:16px;display:flex;gap:12px;align-items:center;justify-content:space-between;background:rgba(21,26,34,.95);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:var(--r);padding:12px 16px;margin-top:20px}
+  button{font:inherit;font-weight:600;background:var(--acc);color:#08111f;border:0;border-radius:8px;padding:10px 18px;cursor:pointer}
+  button.ghost{background:transparent;color:var(--txt);border:1px solid var(--line)}
+  #status{color:var(--muted);font-size:14px}
+  .kv{display:grid;grid-template-columns:200px 1fr;gap:6px 16px;font-size:15px}
+  .kv dt{color:var(--muted)} .kv dd{margin:0}
+  footer{margin-top:80px;color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-top:16px}
+  @media (max-width:900px){
+    .wrap{grid-template-columns:1fr;gap:0;padding:24px 16px 100px}
+    nav{display:none}
+    h1{font-size:30px}
+    .grid2,.grid3{grid-template-columns:1fr}
+    .arch{grid-template-columns:1fr}
+    .wire{padding:8px 0}
+    .wire .line{width:2px;height:28px;background:repeating-linear-gradient(180deg,var(--acc2) 0 6px,transparent 6px 10px)}
+    .phase{grid-template-columns:1fr}
+    .kv{grid-template-columns:1fr}
+    .opts,.q .why{margin-left:0} textarea{width:100%;margin-left:0}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <div class="brand">Connector<span>.</span> analyse</div>
+  <ol>
+    <li><a href="#verdict">Verdict</a></li>
+    <li><a href="#compris">Ce que j'ai compris</a></li>
+    <li><a href="#critique">Critique de l'idée</a></li>
+    <li><a href="#archi">Architecture</a></li>
+    <li><a href="#choix">Choix techniques</a></li>
+    <li><a href="#latence">Budget latence</a></li>
+    <li><a href="#studio">Le mode Studio</a></li>
+    <li><a href="#infra">Infra PC requise</a></li>
+    <li><a href="#risques">Risques</a></li>
+    <li><a href="#roadmap">Feuille de route</a></li>
+    <li><a href="#questions">Tes réponses</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="hero">
+  <div class="eyebrow">Analyse · v1 · 18 nov. 2026</div>
+  <h1>Ton téléphone comme webcam&nbsp;+ un studio d'enregistrement léger, sur Windows</h1>
+  <p class="lead">Ce que ton idée demande vraiment, où elle est solide, où elle va te faire mal, et comment je propose de la construire pour qu'elle reste légère. En bas de page, des questions&nbsp;: tes réponses sont enregistrées directement dans le projet, je les lis ensuite.</p>
+</header>
+
+<!-- 01 -->
+<h2 id="verdict"><span class="num">01</span>Verdict</h2>
+<div class="card verdict">
+  <h3>Faisable, et ça vaut le coup — à condition de ne pas tout coder « à la main »</h3>
+  <ul class="tight">
+    <li><b>Oui</b>, on peut faire une app Windows légère (~10–15&nbsp;Mo, &lt;200&nbsp;Mo de RAM) qui fait de ton téléphone une <b>vraie webcam système</b>, visible dans Meet, Teams, Zoom, Discord…</li>
+    <li><b>Oui</b>, on peut y ajouter un <b>mode Studio</b> (toi + ton écran, mise en page réglable, enregistrement).</li>
+    <li><b>Non au Bluetooth</b>&nbsp;: pas assez de débit pour de la vidéo HD. Le bon canal, c'est le <b>Wi-Fi local</b> (et le câble reste une option, le problème venait sans doute du logiciel, pas du câble).</li>
+    <li><b>Le gros piège</b> n'est pas le transport vidéo, c'est la <b>« fausse webcam » Windows</b> (un composant natif C++/Rust). Windows 11 la rend possible proprement, sans driver noyau — on la valide en tout premier.</li>
+    <li><b>Astuce clé&nbsp;:</b> côté téléphone, <b>pas besoin d'app native</b> au départ. Une page web ouverte dans Safari/Chrome suffit, ce qui évite d'avoir besoin d'un Mac pour compiler une app iPhone.</li>
+  </ul>
+</div>
+
+<!-- 02 -->
+<h2 id="compris"><span class="num">02</span>Ce que j'ai compris</h2>
+<p class="sub">Corrige-moi dans les questions si je me trompe.</p>
+<div class="grid2">
+  <div class="card">
+    <span class="tag info">Fonction 1</span>
+    <h3>Mode Webcam</h3>
+    <p>Je pose le téléphone sur un trépied, je le connecte à l'app, et dans n'importe quel logiciel d'appel je choisis <b>«&nbsp;Connector Camera&nbsp;»</b> comme caméra. Image nette, pas de lag, pas d'abonnement.</p>
+  </div>
+  <div class="card">
+    <span class="tag info">Fonction 2</span>
+    <h3>Mode Studio</h3>
+    <p>J'enregistre des vidéos où l'on me voit (caméra du téléphone) <b>et</b> mon écran partagé, avec une mise en page que je règle&nbsp;: moi dans un coin, moi sur la moitié de l'image, etc. Pas de décalage entre l'image, l'écran et le son. À la fin, un rendu vidéo propre.</p>
+  </div>
+</div>
+<div class="card callout">
+  <b>Une précision à valider&nbsp;:</b> tu as dit «&nbsp;un peu comme le fait VS Code&nbsp;». Je pense que la dictée a mal compris et que tu penses à un outil type <b>Loom / Screen Studio / OBS</b> (toi en bulle + ton écran). C'est l'hypothèse que j'ai prise. → <a href="#q-ref">question Q7</a>
+</div>
+
+<!-- 03 -->
+<h2 id="critique"><span class="num">03</span>Critique de l'idée</h2>
+<p class="sub">Sans complaisance, comme demandé.</p>
+
+<div class="grid2">
+  <div class="card">
+    <span class="tag ok">Points forts</span>
+    <ul class="tight">
+      <li>Le besoin est réel et précis&nbsp;: un iPhone/Android filme <b>bien mieux</b> qu'une webcam de laptop HP (capteur, optique, traitement d'image).</li>
+      <li>Les deux fonctions partagent 80&nbsp;% du code&nbsp;: une fois le flux caméra dans le PC, le Studio est «&nbsp;juste&nbsp;» un consommateur de plus.</li>
+      <li>Usage perso&nbsp;: pas de comptes, pas de serveur, pas de cloud. Tout reste sur ton réseau local → simple et privé.</li>
+      <li>Ton Windows 11 (build 26200) a les API modernes nécessaires&nbsp;: caméra virtuelle, capture d'écran, encodage matériel.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <span class="tag warn">Angles morts</span>
+    <ul class="tight">
+      <li><b>Bluetooth</b>&nbsp;: ~1–2&nbsp;Mb/s réels. Une vidéo 1080p correcte en demande 6–10. C'est physiquement non viable.</li>
+      <li><b>«&nbsp;Le câble n'est pas efficient&nbsp;»</b>&nbsp;: le USB est en réalité le lien le plus stable. Ce sont les apps (DroidCam, Camo, Iriun…) qui bridaient. On garde le Wi-Fi en premier, l'USB en option plus tard.</li>
+      <li><b>«&nbsp;Zéro lag&nbsp;»</b> n'existe pas. L'objectif réaliste est <b>&lt;150&nbsp;ms</b> (imperceptible en appel). En enregistrement, on <b>recale</b> le son et l'image après coup → là, décalage zéro au rendu.</li>
+      <li><b>«&nbsp;Très léger&nbsp;» + «&nbsp;rendu vidéo&nbsp;»</b>&nbsp;: compatible si on s'appuie sur l'<b>encodeur matériel</b> de ton GPU et sur FFmpeg pour le rendu final, au lieu de tout recoder.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="card callout red">
+  <h3 style="margin-top:0">Ce qui existe déjà gratuitement — à connaître avant de coder</h3>
+  <ul class="tight">
+    <li><b>Si ton téléphone est un Android</b>&nbsp;: Windows 11 sait <b>nativement</b> l'utiliser comme webcam via «&nbsp;Lien avec Windows&nbsp;» (Paramètres → Bluetooth et appareils → Appareils mobiles). Gratuit, intégré. À tester <b>avant</b> tout — ça pourrait couvrir la Fonction 1.</li>
+    <li><b>OBS Studio + VDO.Ninja</b> (gratuits)&nbsp;: le téléphone envoie sa caméra en WebRTC via une page web, OBS compose et fait caméra virtuelle. Ça marche, mais c'est lourd (~400&nbsp;Mo), généraliste, et pas pensé pour «&nbsp;je pose mon téléphone et c'est parti&nbsp;».</li>
+    <li>→ La valeur de <b>ton</b> app n'est donc pas «&nbsp;faire ce qui est impossible&nbsp;», c'est&nbsp;: <b>1&nbsp;clic, léger, mises en page taillées pour ton contenu, 0&nbsp;abonnement</b>. C'est un bon objectif, mais ça veut dire que l'<b>UX</b> compte autant que la technique.</li>
+  </ul>
+</div>
+
+<!-- 04 -->
+<h2 id="archi"><span class="num">04</span>Architecture proposée</h2>
+<p class="sub">Trois briques&nbsp;: capturer sur le téléphone, transporter, exposer/composer sur le PC.</p>
+
+<div class="card">
+<div class="arch">
+  <div class="box">
+    <h4>📱 Téléphone</h4>
+    <div class="blk hl"><b>Page web Connector</b><small>ouverte dans Safari / Chrome (servie par le PC, scan d'un QR code)</small></div>
+    <div class="blk"><b>Caméra arrière</b><small>getUserMedia · 1080p30 (4K plus tard)</small></div>
+    <div class="blk"><b>Encodage H.264 matériel</b><small>WebCodecs · mode temps réel, sans B-frames</small></div>
+  </div>
+  <div class="wire"><span>Wi-Fi 5 GHz</span><div class="line"></div><span>H.264<br>~6–8 Mb/s</span></div>
+  <div class="box">
+    <h4>💻 PC Windows — app Connector</h4>
+    <div class="pcgrid">
+      <div class="blk hl"><b>Récepteur</b><small>serveur local HTTPS + WebSocket</small></div>
+      <div class="blk"><b>Décodage matériel</b><small>Media Foundation (GPU)</small></div>
+      <div class="blk hl"><b>Caméra virtuelle</b><small>« Connector Camera » → Meet, Teams, Zoom…</small></div>
+      <div class="blk"><b>Capture d'écran</b><small>Windows.Graphics.Capture</small></div>
+      <div class="blk"><b>Studio</b><small>aperçu de la mise en page + enregistrement des pistes</small></div>
+      <div class="blk"><b>Rendu final</b><small>FFmpeg + encodeur GPU → MP4</small></div>
+    </div>
+    <div class="blk" style="margin-top:4px"><b>Interface</b><small>Tauri (fenêtre WebView2 native, UI en HTML/CSS/TS) — pas d'Electron</small></div>
+  </div>
+</div>
+</div>
+
+<div class="grid3">
+  <div class="card"><span class="tag info">Pourquoi une page web côté téléphone</span><p>Pas d'App Store, pas de Mac pour compiler, marche sur iPhone <b>et</b> Android. Safari sait encoder en H.264 matériel (WebCodecs, iOS&nbsp;16.4+). Contrainte&nbsp;: l'écran reste allumé, Safari au premier plan.</p></div>
+  <div class="card"><span class="tag info">Pourquoi WebSocket et pas WebRTC</span><p>Sur un réseau local, un simple flux H.264 sur WebSocket est <b>bien plus simple</b> à coder et déboguer que WebRTC (ICE, DTLS, SRTP…). Si le Wi-Fi est capricieux, on jette les images en retard jusqu'à la prochaine image clé. WebRTC reste le plan B.</p></div>
+  <div class="card"><span class="tag info">Pourquoi enregistrer des pistes séparées</span><p>On enregistre caméra, écran et son <b>séparément</b> (la caméra est copiée telle quelle, 0&nbsp;CPU). La mise en page s'applique au rendu → tu peux la <b>changer après coup</b> sans refaire la prise.</p></div>
+</div>
+
+<!-- 05 -->
+<h2 id="choix"><span class="num">05</span>Choix techniques détaillés</h2>
+<p class="sub">Ligne surlignée = ma recommandation.</p>
+
+<h3>Côté téléphone</h3>
+<div class="tablewrap"><table>
+  <tr><th>Option</th><th>+</th><th>−</th></tr>
+  <tr class="pick"><td><b>Page web (PWA)</b></td><td>Aucune install, iPhone + Android, itérations instantanées</td><td>Écran allumé obligatoire, moins de contrôle caméra (pas de mode Cinématique, focus limité). Certificat HTTPS local à approuver une fois sur le téléphone</td></tr>
+  <tr><td>App native iOS (Swift)</td><td>Contrôle total (objectifs, HDR, stabilisation), tourne écran éteint</td><td><b>Exige un Mac</b> (ou un Mac cloud) pour compiler + compte développeur Apple (sinon re-signature tous les 7 jours)</td></tr>
+  <tr><td>App native Android (Kotlin)</td><td>Contrôle total, compilable sous Windows</td><td>Inutile si tu as un iPhone</td></tr>
+</table></div>
+
+<h3>Transport</h3>
+<div class="tablewrap"><table>
+  <tr><th>Option</th><th>Débit utile</th><th>Verdict</th></tr>
+  <tr><td>Bluetooth</td><td>~1–2 Mb/s</td><td><span class="tag bad">non</span> trop lent pour de la HD</td></tr>
+  <tr class="pick"><td><b>Wi-Fi local (5 GHz)</b></td><td>50–400 Mb/s</td><td><span class="tag ok">oui</span> largement suffisant, latence faible. Plan B&nbsp;: point d'accès Wi-Fi du PC si la box est mauvaise</td></tr>
+  <tr><td>USB</td><td>&gt;400 Mb/s</td><td><span class="tag warn">plus tard</span> le plus stable, mais côté iPhone ça passe par le service Apple Mobile Device → complexité. Phase 4</td></tr>
+</table></div>
+
+<h3>Fausse webcam Windows (la brique critique)</h3>
+<div class="tablewrap"><table>
+  <tr><th>Option</th><th>+</th><th>−</th></tr>
+  <tr class="pick"><td><b>Caméra virtuelle Media Foundation</b> (<code>MFCreateVirtualCamera</code>, Windows 11)</td><td>API officielle moderne, <b>pas de driver noyau</b>, pas de signature de driver, vue par les apps récentes</td><td>Composant COM en C++/Rust chargé par le service Frame Server de Windows → débogage pénible. Enregistrement une fois en admin</td></tr>
+  <tr><td>Filtre DirectShow (méthode OBS historique)</td><td>Connu, beaucoup d'exemples</td><td>Ancien, invisible pour certaines apps modernes</td></tr>
+  <tr><td>Driver noyau (AVStream)</td><td>Visible partout</td><td>Signature de driver Microsoft obligatoire → hors de portée</td></tr>
+</table></div>
+
+<h3>Coquille de l'application</h3>
+<div class="tablewrap"><table>
+  <tr><th>Option</th><th>Taille / RAM</th><th>Verdict</th></tr>
+  <tr class="pick"><td><b>Tauri 2 (Rust + WebView2)</b></td><td>~10 Mo · 60–150 Mo</td><td><span class="tag ok">oui</span> UI en HTML/CSS (ton terrain), cœur natif en Rust pour la vidéo</td></tr>
+  <tr><td>Electron</td><td>~150 Mo · 300 Mo+</td><td><span class="tag bad">non</span> contraire à « très léger »</td></tr>
+  <tr><td>C# / WinUI</td><td>~30–80 Mo</td><td><span class="tag warn">possible</span> mais la caméra virtuelle reste en C++, et .NET n'est pas installé chez toi</td></tr>
+</table></div>
+
+<!-- 06 -->
+<h2 id="latence"><span class="num">06</span>Budget latence (objectif &lt;150 ms)</h2>
+<p class="sub">Du photon qui entre dans l'objectif du téléphone à l'image affichée chez ton interlocuteur (côté PC).</p>
+<div class="card">
+  <div class="lat">
+    <div style="flex:33;background:#7ee0b5">capture 33</div>
+    <div style="flex:15;background:#5b9dff">enc 15</div>
+    <div style="flex:15;background:#a78bfa">Wi-Fi 5–20</div>
+    <div style="flex:10;background:#f472b6">déc 10</div>
+    <div style="flex:33;background:#ffb454">caméra virtuelle 33</div>
+    <div style="flex:44;background:#2a3240;color:var(--muted)">marge</div>
+  </div>
+  <div class="latlegend"><span>0 ms</span><span>≈ 100–110 ms visés</span><span>150 ms</span></div>
+  <p style="margin-bottom:0">Ce qu'il faut retenir&nbsp;: en appel, le son part du micro du PC (instantané) et l'image arrive ~0,1&nbsp;s plus tard. C'est sous le seuil où l'œil remarque un décalage labial gênant. <b>En mode Studio</b>, chaque piste est horodatée&nbsp;: le rendu final recale tout, décalage nul.</p>
+</div>
+
+<!-- 07 -->
+<h2 id="studio"><span class="num">07</span>Le mode Studio</h2>
+<p class="sub">Des «&nbsp;mises en page&nbsp;» prêtes à l'emploi, chacune réglable (taille, position, coins arrondis, marges). Exemples&nbsp;:</p>
+<div class="layouts">
+  <div class="lay"><div class="frame"><div class="s" style="inset:0">écran</div><div class="c round" style="width:22%;aspect-ratio:1;right:4%;bottom:6%">toi</div></div><p><b>Bulle</b><br><small>tutos, démos de code</small></p></div>
+  <div class="lay"><div class="frame"><div class="s" style="left:2%;top:4%;width:47%;bottom:4%">écran</div><div class="c" style="right:2%;top:4%;width:47%;bottom:4%">toi</div></div><p><b>Moitié / moitié</b><br><small>explications, réactions</small></p></div>
+  <div class="lay"><div class="frame"><div class="s" style="left:2%;top:4%;width:64%;bottom:4%">écran</div><div class="c" style="right:2%;top:4%;width:30%;bottom:4%">toi</div></div><p><b>Écran large + toi</b><br><small>présentations</small></p></div>
+  <div class="lay"><div class="frame"><div class="c" style="inset:0">toi</div><div class="s" style="width:34%;height:34%;right:4%;top:6%">écran</div></div><p><b>Toi en grand</b><br><small>face caméra, écran en rappel</small></p></div>
+  <div class="lay"><div class="frame v"><div class="s" style="left:0;right:0;top:0;height:50%">écran</div><div class="c" style="left:0;right:0;bottom:0;height:50%">toi</div></div><p><b>Vertical 9:16</b><br><small>Shorts, TikTok, Reels</small></p></div>
+</div>
+
+<div class="grid2" style="margin-top:16px">
+  <div class="card">
+    <h3 style="margin-top:0">Pendant l'enregistrement</h3>
+    <ul class="tight">
+      <li>Aperçu en direct de la mise en page choisie.</li>
+      <li>Raccourcis clavier pour <b>changer de mise en page en cours de prise</b> (ex. Bulle → Toi en grand pour la conclusion). Les changements sont notés dans une timeline.</li>
+      <li>Choix de ce qu'on capture&nbsp;: un écran, une fenêtre, une zone.</li>
+      <li>Pause / reprise, compte à rebours.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">Après l'enregistrement</h3>
+    <ul class="tight">
+      <li>Fichiers bruts conservés&nbsp;: <code>camera.mp4</code>, <code>ecran.mp4</code>, <code>audio.wav</code>, <code>timeline.json</code>.</li>
+      <li>Rendu en MP4 (16:9 et/ou 9:16) avec l'encodeur de ton GPU → rapide, PC qui reste utilisable.</li>
+      <li>Tu peux re-rendre avec une autre mise en page, ou importer les pistes brutes dans ton logiciel de montage.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- 08 -->
+<h2 id="infra"><span class="num">08</span>Ce que ça demande à ton PC</h2>
+<div class="grid2">
+  <div class="card">
+    <h3 style="margin-top:0">Pour <u>utiliser</u> l'app</h3>
+    <dl class="kv">
+      <dt>Système</dt><dd>Windows 11 (✔ tu es en build 26200)</dd>
+      <dt>Processeur / GPU</dt><dd>Encodage/décodage H.264 matériel (Intel Quick Sync, AMD AMF ou NVIDIA NVENC). Quasi tous les HP depuis 2017 l'ont.</dd>
+      <dt>RAM visée</dt><dd>&lt;150 Mo en mode Webcam · &lt;400 Mo en Studio</dd>
+      <dt>CPU visé</dt><dd>&lt;10 % en mode Webcam (tout passe par le GPU)</dd>
+      <dt>Réseau</dt><dd>PC et téléphone sur le même Wi-Fi, idéalement 5 GHz. Une règle pare-feu sur un port local (créée à l'install).</dd>
+      <dt>Disque (Studio)</dt><dd>≈ 4 Go/h caméra 1080p + ≈ 5 Go/h écran 1440p (bruts), avant rendu</dd>
+      <dt>Taille de l'app</dt><dd>~10–15 Mo · + FFmpeg (~80 Mo) téléchargé au premier rendu seulement</dd>
+      <dt>Téléphone</dt><dd>iOS 16.4+ ou Android récent. Branché sur un chargeur pour les longues sessions.</dd>
+    </dl>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">Pour <u>développer</u> l'app</h3>
+    <dl class="kv">
+      <dt>Déjà là</dt><dd>Node 24 ✔ · Python 3.14 ✔</dd>
+      <dt>À installer</dt><dd><b>Rust</b> (rustup) · <b>Visual Studio Build Tools</b> (C++ + SDK Windows) · <b>Tauri CLI</b></dd>
+      <dt>Optionnel</dt><dd>FFmpeg en local pour les tests de rendu</dd>
+      <dt>Une fois</dt><dd>Enregistrer la caméra virtuelle (droits admin, une seule fois)</dd>
+      <dt>Téléphone</dt><dd>Installer le certificat HTTPS local (profil iOS) une fois — sinon Safari refuse l'accès caméra</dd>
+      <dt>Git</dt><dd>Repo local recommandé (même sans GitHub) pour pouvoir revenir en arrière</dd>
+    </dl>
+  </div>
+</div>
+
+<!-- 09 -->
+<h2 id="risques"><span class="num">09</span>Risques, du plus grave au moins grave</h2>
+<div class="tablewrap"><table>
+  <tr><th>#</th><th>Risque</th><th>Impact</th><th>Parade</th></tr>
+  <tr><td>1</td><td>La caméra virtuelle Media Foundation n'est pas vue par une de tes apps (ex. ancienne version de Zoom)</td><td><span class="tag bad">élevé</span></td><td>Phase 0&nbsp;: on teste une mire de test dans Meet/Teams/Zoom/Discord <b>avant</b> tout le reste. Repli DirectShow si besoin.</td></tr>
+  <tr><td>2</td><td>Safari limite la caméra (résolution, verrouillage du focus, écran qui se met en veille)</td><td><span class="tag warn">moyen</span></td><td>Wake Lock, réglages prudents (1080p30). Si insuffisant → app iOS native en phase ultérieure (nécessite un Mac cloud).</td></tr>
+  <tr><td>3</td><td>Wi-Fi saturé ou en 2,4 GHz → saccades</td><td><span class="tag warn">moyen</span></td><td>Débit adaptatif, abandon des images en retard, point d'accès du PC, puis USB plus tard.</td></tr>
+  <tr><td>4</td><td>Désynchro son/image en Studio</td><td><span class="tag ok">faible</span></td><td>Horodatage de chaque piste + calibrage «&nbsp;clap&nbsp;» une fois.</td></tr>
+  <tr><td>5</td><td>Le projet s'éternise (scope creep)</td><td><span class="tag warn">moyen</span></td><td>Livrer le mode Webcam seul d'abord, s'en servir réellement, puis attaquer le Studio.</td></tr>
+</table></div>
+
+<!-- 10 -->
+<h2 id="roadmap"><span class="num">10</span>Feuille de route proposée</h2>
+<div class="phases">
+  <div class="phase"><div class="ph">Phase<b>0</b>preuves</div><div><h4>Valider les deux inconnues</h4>(a) une mire de test apparaît comme webcam dans tes apps d'appel&nbsp;; (b) la page web iPhone envoie du H.264 et on mesure la latence réelle. Si l'un des deux échoue, on ajuste le plan avant d'écrire l'app.</div></div>
+  <div class="phase"><div class="ph">Phase<b>1</b>webcam</div><div><h4>Mode Webcam utilisable au quotidien</h4>App Tauri dans la barre des tâches, QR code d'appairage, «&nbsp;Connector Camera&nbsp;» dans tes appels, reconnexion auto, réglages (résolution, miroir, recadrage).</div></div>
+  <div class="phase"><div class="ph">Phase<b>2</b>studio</div><div><h4>Enregistrement</h4>Capture d'écran, mises en page, aperçu, enregistrement des pistes séparées, rendu MP4 16:9.</div></div>
+  <div class="phase"><div class="ph">Phase<b>3</b>polish</div><div><h4>Créateur de contenu</h4>Vertical 9:16, changement de mise en page en cours de prise, éditeur de mise en page à la souris, modèles sauvegardés.</div></div>
+  <div class="phase"><div class="ph">Phase<b>4</b>option</div><div><h4>Si besoin</h4>USB, app iOS native, enregistrement 4K local sur le téléphone puis synchronisation.</div></div>
+</div>
+<p class="sub" style="margin-top:16px">Ensuite, comme tu l'as demandé&nbsp;: <b>brain design</b> de l'app → <b>PRD</b> dans le projet → <b>TODO</b> dérivée du PRD.</p>
+
+<!-- 11 -->
+<h2 id="questions"><span class="num">11</span>Tes réponses</h2>
+<p class="sub">Coche, écris, puis clique sur <b>Enregistrer</b>&nbsp;: tes réponses sont écrites dans <code>docs/analyse/retours.json</code> du projet. Tu peux aussi ajouter des retours libres sur n'importe quelle section.</p>
+
+<form id="f">
+  <div class="q">
+    <div class="qh"><span class="qid">Q1</span><span class="qt">Quel téléphone ?</span></div>
+    <div class="why">Décisif&nbsp;: si c'est un Android, Windows 11 fait peut-être déjà la Fonction 1 nativement. Si c'est un iPhone, le modèle me dit ce que la caméra sait faire.</div>
+    <div class="opts">
+      <label><input type="radio" name="q1" value="iPhone"> iPhone</label>
+      <label><input type="radio" name="q1" value="Android"> Android</label>
+    </div>
+    <textarea name="q1_detail" placeholder="Modèle + version d'iOS/Android (ex. iPhone 13, iOS 18.2)"></textarea>
+  </div>
+
+  <div class="q">
+    <div class="qh"><span class="qid">Q2</span><span class="qt">Quel PC HP exactement ?</span></div>
+    <div class="why">Pour l'encodeur matériel. Gestionnaire des tâches → Performances → regarde «&nbsp;Processeur&nbsp;» et «&nbsp;GPU&nbsp;».</div>
+    <textarea name="q2" placeholder="Ex. HP Pavilion 15, Intel Core i7-1255U, Intel Iris Xe, 16 Go RAM"></textarea>
+  </div>
+
+  <div class="q">
+    <div class="qh"><span class="qid">Q3</span><span class="qt">Ton Wi-Fi</span></div>
+    <div class="why">Le PC et le téléphone sont-ils sur la même box, en 5 GHz ? Utilises-tu parfois des réseaux publics / d'entreprise (qui bloquent souvent la communication entre appareils) ?</div>
+    <div class="opts">
+      <label><input type="radio" name="q3" value="maison-5ghz"> Box maison, 5 GHz</label>
+      <label><input type="radio" name="q3" value="maison-inconnu"> Box maison, je ne sais pas</label>
+      <label><input type="radio" name="q3" value="variable"> Ça varie (bureau, coworking…)</label>
+    </div>
+  </div>
+
+  <div class="q">
+    <div class="qh"><span class="qid">Q4</span><span class="qt">Quel micro ?</span></div>
+    <div class="why">Le son compte plus que l'image pour la vidéo. Le micro du téléphone est loin de toi sur un trépied — en général pas idéal.</div>
+    <div class="opts">
+      <label><input type="checkbox" name="q4" value="pc-integre"> Micro intégré du PC</label>
+      <label><input type="checkbox" name="q4" value="micro-usb"> Micro USB / casque</label>
+      <label><input type="checkbox" name="q4" value="telephone"> Micro du téléphone</label>
+      <label><input type="checkbox" name="q4" value="cravate"> Micro-cravate sans fil</label>
+    </div>
+  </div>
+
+  <div class="q">
+    <div class="qh"><span class="qid">Q5</span><span class="qt">Formats de sortie du Studio</span></div>
+    <div class="why">Le vertical change la façon de penser les mises en page dès le départ.</div>
+    <div class="opts">
+      <label><input type="checkbox" name="q5" value="16:9"> 16:9 YouTube</label>
+      <label><input type="checkbox" name="q5" value="9:16"> 9:16 Shorts/TikTok/Reels</label>
+      <label><input type="checkbox" name="q5" value="1:1"> 1:1 LinkedIn</label>
+    </div>
+  </div>
+
+  <div class="q">
+    <div class="qh"><span class="qid">Q6</span><span class="qt">Mise en page : figée à l'enregistrement, ou modifiable après ?</span></div>
+    <div class="why">Je recommande «&nbsp;modifiable après&nbsp;» (pistes séparées). Un peu plus d'espace disque, mais beaucoup plus de liberté.</div>
+    <div class="opts">
+      <label><input type="radio" name="q6" value="apres"> Modifiable après (recommandé)</label>
+      <label><input type="radio" name="q6" value="figee"> Figée, je veux le MP4 direct</label>
+      <label><input type="radio" name="q6" value="les-deux"> Les deux</label>
+    </div>
+  </div>
+
+  <div class="q" id="q-ref">
+    <div class="qh"><span class="qid">Q7</span><span class="qt">« Comme le fait VS Code » — tu pensais à quel outil ?</span></div>
+    <div class="why">J'ai supposé Loom / Screen Studio / OBS. Si tu as un exemple de vidéo dont tu aimes le rendu, mets le lien.</div>
+    <textarea name="q7" placeholder="Outil ou vidéo de référence"></textarea>
+  </div>
+
+  <div class="q">
+    <div class="qh"><span class="qid">Q8</span><span class="qt">OK pour installer Rust + Visual Studio Build Tools ?</span></div>
+    <div class="why">Nécessaires pour Tauri et pour la caméra virtuelle. ~5–7 Go pour les Build Tools. Pas d'alternative sérieuse pour la caméra virtuelle sans compilateur C++.</div>
+    <div class="opts">
+      <label><input type="radio" name="q8" value="oui"> Oui</label>
+      <label><input type="radio" name="q8" value="deja"> Déjà installés ailleurs</label>
+      <label><input type="radio" name="q8" value="non"> Non, on en parle</label>
+    </div>
+  </div>
+
+  <div class="q">
+    <div class="qh"><span class="qid">Q9</span><span class="qt">Ton niveau en Rust / ta stack habituelle ?</span></div>
+    <div class="why">Pour savoir quelle part du code tu voudras pouvoir lire et modifier toi-même.</div>
+    <textarea name="q9" placeholder="Ex. surtout TypeScript/React, jamais fait de Rust"></textarea>
+  </div>
+
+  <div class="q">
+    <div class="qh"><span class="qid">Q10</span><span class="qt">Idées bonus — lesquelles t'intéressent ?</span></div>
+    <div class="why">Pas pour la V1, mais ça influence l'architecture.</div>
+    <div class="opts">
+      <label><input type="checkbox" name="q10" value="prompteur"> Prompteur (texte qui défile, invisible à l'enregistrement)</label>
+      <label><input type="checkbox" name="q10" value="flou-fond"> Flou / remplacement d'arrière-plan</label>
+      <label><input type="checkbox" name="q10" value="zoom-auto"> Zoom auto sur la souris</label>
+      <label><input type="checkbox" name="q10" value="sous-titres"> Sous-titres automatiques</label>
+      <label><input type="checkbox" name="q10" value="usb"> Connexion USB</label>
+    </div>
+  </div>
+
+  <div class="q">
+    <div class="qh"><span class="qid">✎</span><span class="qt">Retours libres sur l'analyse</span></div>
+    <div class="why">Désaccords, oublis, priorités… cite le numéro de section (ex. «&nbsp;05 : …&nbsp;»).</div>
+    <textarea name="libre" style="min-height:120px" placeholder="Tes retours"></textarea>
+  </div>
+
+  <div class="savebar">
+    <span id="status">Pas encore enregistré.</span>
+    <span style="display:flex;gap:8px"><button type="button" class="ghost" id="copy">Copier en texte</button><button type="submit">Enregistrer mes réponses</button></span>
+  </div>
+</form>
+
+<footer>Fichier source&nbsp;: <code>docs/analyse/index.html</code> · servi par <code>tools/review_server.py</code> · réponses dans <code>docs/analyse/retours.json</code></footer>
+</main>
+</div>
+
+<script>
+const f = document.getElementById('f');
+const statusEl = document.getElementById('status');
+function collect(){
+  const out = {};
+  for (const el of f.elements){
+    if (!el.name) continue;
+    if (el.type === 'checkbox'){ (out[el.name] ||= []); if (el.checked) out[el.name].push(el.value); }
+    else if (el.type === 'radio'){ if (el.checked) out[el.name] = el.value; else out[el.name] ??= null; }
+    else out[el.name] = el.value.trim();
+  }
+  return out;
+}
+function fill(data){
+  for (const el of f.elements){
+    if (!el.name || !(el.name in data)) continue;
+    const v = data[el.name];
+    if (el.type === 'checkbox') el.checked = Array.isArray(v) && v.includes(el.value);
+    else if (el.type === 'radio') el.checked = v === el.value;
+    else el.value = v ?? '';
+  }
+}
+fetch('/api/feedback/analyse').then(r => r.ok ? r.json() : null).then(d => {
+  if (d && d.reponses){ fill(d.reponses); statusEl.textContent = 'Réponses chargées (dernier enregistrement : ' + new Date(d.enregistre_le).toLocaleString('fr-FR') + ').'; }
+}).catch(()=>{});
+f.addEventListener('submit', async e => {
+  e.preventDefault();
+  statusEl.textContent = 'Enregistrement…';
+  try{
+    const r = await fetch('/api/feedback/analyse', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(collect())});
+    if (!r.ok) throw new Error(r.status);
+    statusEl.textContent = '✔ Enregistré dans docs/analyse/retours.json — ' + new Date().toLocaleTimeString('fr-FR');
+  }catch(err){ statusEl.textContent = '✖ Échec de l\'enregistrement (' + err.message + '). Utilise « Copier en texte ».'; }
+});
+document.getElementById('copy').addEventListener('click', async () => {
+  const d = collect();
+  const txt = Object.entries(d).map(([k,v]) => k + ' : ' + (Array.isArray(v) ? v.join(', ') : (v ?? ''))).join('\n');
+  try{ await navigator.clipboard.writeText(txt); statusEl.textContent = '✔ Copié dans le presse-papiers.'; }
+  catch{ statusEl.textContent = 'Copie impossible dans ce navigateur.'; }
+});
+</script>
+</body>
+</html>

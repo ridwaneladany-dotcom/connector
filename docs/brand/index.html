@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connector — Brand design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+/* ============ TOKENS DE LA MARQUE ============ */
+:root{
+  --blue:#0052FF; --blue-hover:#0047DD; --blue-press:#003BB8;
+  --blue-tint:#EDF2FD; --blue-soft:#B8CFFF; --blue-text:#0052FF;
+  --rec:#FF3B30;
+  /* clair */
+  --bg:#FFFFFF; --bg-2:#F5F5F7; --bg-3:#EDEDF0;
+  --surface:#FFFFFF; --surface-2:#F5F5F7;
+  --line:#E3E3E8; --line-strong:#D1D1D8;
+  --txt:#141416; --txt-2:#5B5B66; --txt-3:#8E8E99;
+  --shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.08);
+  --font:"Inter",system-ui,"Segoe UI Variable","Segoe UI",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  --brand:"Syne","Inter",sans-serif;
+}
+[data-theme="dark"]{
+  --bg:#000000; --bg-2:#0F0F11; --bg-3:#1C1C1F;
+  --surface:#141416; --surface-2:#1C1C1F;
+  --line:#2A2A30; --line-strong:#3A3A42;
+  --txt:#FCFCFD; --txt-2:#A8A8B3; --txt-3:#6E6E7A;
+  --blue-text:#5C8DFF; --blue-tint:rgba(0,82,255,.16);
+  --shadow:0 1px 2px rgba(0,0,0,.5),0 12px 32px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.6 var(--font);-webkit-font-smoothing:antialiased;font-feature-settings:"cv11","ss01"}
+a{color:var(--blue-text)}
+code{font-family:var(--mono);font-size:.85em;background:var(--bg-2);padding:.15em .45em;border-radius:6px;border:1px solid var(--line)}
+
+/* ============ PAGE ============ */
+.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid var(--line)}
+.top .in{max-width:1180px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:20px}
+.top .logo{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:-.01em}
+.top nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+.top nav a{color:var(--txt-2);text-decoration:none;font-size:13.5px;padding:6px 10px;border-radius:8px}
+.top nav a:hover{background:var(--bg-2);color:var(--txt)}
+.page{max-width:1180px;margin:0 auto;padding:0 24px 140px}
+.hero{padding:72px 0 40px;text-align:center}
+.hero .eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--blue-text)}
+.hero h1{font-size:clamp(36px,6vw,64px);line-height:1.04;letter-spacing:-.035em;font-weight:700;margin:14px auto 16px;max-width:900px}
+.hero p{color:var(--txt-2);font-size:19px;max-width:680px;margin:0 auto}
+section{padding-top:72px;scroll-margin-top:60px}
+.sh{display:flex;align-items:baseline;gap:14px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:24px}
+.sh .n{font-family:var(--mono);font-size:13px;color:var(--txt-3)}
+.sh h2{margin:0;font-size:30px;letter-spacing:-.025em;font-weight:700}
+.sh p{margin:0 0 0 auto;color:var(--txt-2);font-size:14px;max-width:460px;text-align:right}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px}
+.card h3{margin:0 0 6px;font-size:16px;letter-spacing:-.01em}
+.muted{color:var(--txt-2)} .small{font-size:13px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;padding:3px 10px;border-radius:999px;background:var(--bg-2);border:1px solid var(--line);color:var(--txt-2)}
+.pill.blue{background:var(--blue-tint);border-color:transparent;color:var(--blue-text)}
+
+/* principes */
+.principle .k{font-family:var(--mono);font-size:12px;color:var(--blue-text)}
+.principle h3{font-size:19px;margin:6px 0}
+
+/* logos */
+.logo-opt{display:flex;flex-direction:column;gap:18px}
+.logo-stage{border-radius:14px;padding:28px;display:flex;align-items:center;justify-content:center;gap:28px}
+.logo-stage.l{background:var(--bg-2)} .logo-stage.d{background:#000}
+.logo-sizes{display:flex;align-items:flex-end;gap:14px}
+.logo-head{display:flex;justify-content:space-between;align-items:baseline}
+.logo-head h3{font-size:18px}
+.wordmarks{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.wm{border-radius:14px;padding:28px 24px;display:flex;align-items:center;gap:14px}
+.wm.l{background:var(--bg-2);color:#141416} .wm.d{background:#000;color:#fff}
+.wm.d svg,[data-theme="dark"] .titlebar svg,[data-theme="dark"] .tray svg{border-radius:23%;box-shadow:0 0 0 1px #3A3A42}
+.wm .t-inter{font-family:"Inter";font-weight:600;font-size:34px;letter-spacing:-.035em}
+.wm .t-syne{font-family:"Syne";font-weight:700;font-size:34px;letter-spacing:-.02em}
+
+/* couleurs */
+.sw{border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--surface)}
+.sw .c{height:110px;display:flex;align-items:flex-end;padding:10px 12px;font-family:var(--mono);font-size:12px}
+.sw .m{padding:12px 14px}
+.sw .m b{display:block;font-size:14px}
+.sw .m span{font-family:var(--mono);font-size:12px;color:var(--txt-2)}
+.ramp{display:flex;border-radius:12px;overflow:hidden;border:1px solid var(--line);margin-top:16px}
+.ramp div{flex:1;height:56px;display:flex;align-items:flex-end;padding:6px 8px;font-family:var(--mono);font-size:10.5px}
+.rule{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:16px}
+.ratio{display:flex;align-items:center;gap:14px}
+.ratio .demo{width:76px;height:52px;border-radius:10px;display:grid;place-items:center;font-weight:600;flex:none}
+
+/* typo */
+.type-row{display:grid;grid-template-columns:200px 1fr 160px;gap:16px;align-items:baseline;padding:14px 0;border-bottom:1px solid var(--line)}
+.type-row .meta{font-family:var(--mono);font-size:12px;color:var(--txt-3)}
+.type-row .spec{font-family:var(--mono);font-size:12px;color:var(--txt-2);text-align:right}
+
+/* ============ COMPOSANTS (le vrai design system de l'app) ============ */
+.ui{font-family:var(--font);font-size:13px;color:var(--txt)}
+.btn{font:inherit;font-size:13px;font-weight:500;border-radius:8px;padding:6px 14px;border:1px solid transparent;cursor:pointer;display:inline-flex;align-items:center;gap:6px;line-height:20px;transition:background .12s,transform .06s}
+.btn:active{transform:scale(.98)}
+.btn.primary{background:var(--blue);color:#fff}
+.btn.primary:hover{background:var(--blue-hover)}
+.btn.secondary{background:var(--surface);color:var(--txt);border-color:var(--line-strong);box-shadow:0 1px 1px rgba(0,0,0,.04)}
+.btn.secondary:hover{background:var(--bg-2)}
+.btn.plain{background:transparent;color:var(--blue-text);padding:6px 8px}
+.btn.lg{font-size:14px;padding:9px 18px;border-radius:10px}
+.seg{display:inline-flex;background:var(--bg-3);border-radius:8px;padding:2px;gap:2px}
+.seg button{font:inherit;font-size:12.5px;font-weight:500;border:0;background:transparent;color:var(--txt-2);padding:4px 12px;border-radius:6px;cursor:pointer}
+.seg button.on{background:var(--surface);color:var(--txt);box-shadow:0 1px 2px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.06)}
+[data-theme="dark"] .seg button.on{background:#3A3A42}
+.sw-toggle{width:38px;height:22px;border-radius:999px;background:var(--line-strong);position:relative;cursor:pointer;transition:background .18s;flex:none;border:0;padding:0}
+.sw-toggle::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .18s}
+.sw-toggle.on{background:var(--blue)}
+.sw-toggle.on::after{transform:translateX(16px)}
+.slider{appearance:none;-webkit-appearance:none;width:100%;height:4px;border-radius:4px;background:linear-gradient(90deg,var(--blue) var(--v,60%),var(--line-strong) var(--v,60%));outline:none}
+.slider::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3),0 0 0 .5px rgba(0,0,0,.1);cursor:pointer}
+.meter{display:flex;gap:2px;height:8px}
+.meter i{flex:1;border-radius:2px;background:var(--line-strong)}
+.meter i.on{background:var(--txt)}
+.meter i.on.hot{background:var(--blue)}
+.meter i.on.clip{background:var(--rec)}
+.rec{width:44px;height:44px;border-radius:50%;border:3px solid var(--txt);display:grid;place-items:center;cursor:pointer;background:transparent;padding:0}
+.rec::after{content:"";width:30px;height:30px;border-radius:50%;background:var(--rec);transition:all .2s}
+.rec.on::after{width:16px;height:16px;border-radius:4px}
+.row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px}
+.row + .row{border-top:1px solid var(--line)}
+.group{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.group .row{border-radius:0}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--txt-2)}
+.status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--blue)}
+.status.live::before{background:var(--rec);animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.25}}
+select.sel{font:inherit;font-size:13px;background:var(--surface);color:var(--txt);border:1px solid var(--line-strong);border-radius:8px;padding:5px 28px 5px 10px;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238E8E99' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}
+.kbd{font-family:var(--font);font-size:11.5px;font-weight:500;border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:5px;padding:1px 6px;color:var(--txt-2);background:var(--surface)}
+
+.comp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.comp{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.comp .lbl{font-size:12px;color:var(--txt-3);font-family:var(--mono)}
+.comp .line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+/* ============ FENÊTRES D'EXEMPLE ============ */
+.mock-tools{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:12px;flex-wrap:wrap}
+.win{background:var(--bg);border:1px solid var(--line-strong);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;color:var(--txt)}
+.win + .win{margin-top:28px}
+.titlebar{height:38px;display:flex;align-items:center;gap:10px;padding:0 0 0 14px;border-bottom:1px solid var(--line);background:var(--bg-2);font-size:12.5px;color:var(--txt-2)}
+.titlebar b{color:var(--txt);font-weight:600}
+.wctl{margin-left:auto;display:flex;height:100%}
+.wctl span{width:46px;display:grid;place-items:center;color:var(--txt-2)}
+.wctl span:hover{background:var(--bg-3)}
+.wctl span:last-child:hover{background:#C42B1C;color:#fff}
+.body{display:grid;grid-template-columns:208px minmax(0,1fr);min-height:520px}
+.side{background:var(--bg-2);border-right:1px solid var(--line);padding:12px 10px;display:flex;flex-direction:column;gap:2px}
+.side .sec{font-size:11px;font-weight:600;color:var(--txt-3);padding:12px 10px 4px;letter-spacing:.02em}
+.side a{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;color:var(--txt);text-decoration:none;font-size:13px}
+.side a svg{width:16px;height:16px;color:var(--txt-2)}
+.side a.on{background:var(--blue);color:#fff}
+.side a.on svg{color:#fff}
+.side .dev{margin-top:auto;padding:10px;border-radius:10px;background:var(--surface);border:1px solid var(--line);font-size:12px}
+.main{padding:20px 24px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.main h4{margin:0;font-size:20px;letter-spacing:-.02em;font-weight:700}
+.hdr{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hdr .sp{margin-left:auto;display:flex;gap:8px;align-items:center}
+.preview{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#0b0b0d}
+.cam{position:absolute;inset:0;background:radial-gradient(120% 90% at 70% 10%,#3a3f4a 0%,#1d2027 45%,#0e0f12 100%)}
+.cam svg{position:absolute;bottom:0;left:50%;transform:translateX(-50%);height:88%}
+.screen{position:absolute;background:#1e1e1e;overflow:hidden}
+.screen .bar{height:7%;background:#2d2d2d;display:flex;align-items:center;gap:4%;padding:0 2%}
+.screen .bar i{width:3%;aspect-ratio:1;border-radius:50%;background:#555}
+.screen .code{padding:3% 4%;display:flex;flex-direction:column;gap:5%}
+.screen .code i{display:block;height:5px;border-radius:3px;background:#3b3b3b}
+.overlay{position:absolute;left:12px;top:12px;display:flex;gap:6px}
+.overlay span{background:rgba(0,0,0,.55);backdrop-filter:blur(10px);color:#fff;font-size:11.5px;font-weight:500;padding:4px 9px;border-radius:999px;font-family:var(--font)}
+.inspector{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:20px}
+.panel{display:flex;flex-direction:column;gap:14px}
+.panel .ttl{font-size:11px;font-weight:600;color:var(--txt-3);letter-spacing:.02em}
+.layouts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.lt{aspect-ratio:16/10;border-radius:8px;border:1.5px solid var(--line-strong);position:relative;background:var(--surface-2);cursor:pointer}
+.lt.on{border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-tint)}
+.lt i{position:absolute;border-radius:3px;background:var(--txt-3)}
+.lt i.c{background:var(--blue);border-radius:50%}
+.lt i.c.sq{border-radius:3px}
+.recbar{display:flex;align-items:center;gap:16px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.recbar .time{font-family:var(--mono);font-size:20px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.recbar .meter{width:160px}
+.zoomring{position:absolute;border:2px solid var(--blue);border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.35)}
+.qr{width:184px;height:184px;padding:12px;background:#fff;border-radius:14px;border:1px solid var(--line)}
+.steps{display:flex;flex-direction:column;gap:14px}
+.steps .s{display:flex;gap:12px}
+.steps .s > b{width:24px;height:24px;border-radius:50%;background:var(--blue-tint);color:var(--blue-text);display:grid;place-items:center;font-size:12px;flex:none}
+.big-meter{display:flex;gap:3px;height:28px;align-items:flex-end}
+.big-meter i{flex:1;border-radius:3px;background:var(--line-strong);height:100%;transition:background .08s}
+.radio{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line-strong);flex:none;display:grid;place-items:center}
+.radio.on{border-color:var(--blue);background:var(--blue)}
+.radio.on::after{content:"";width:7px;height:7px;border-radius:50%;background:#fff}
+.tray{width:320px;border-radius:14px;border:1px solid var(--line-strong);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(30px);box-shadow:var(--shadow);padding:14px;display:flex;flex-direction:column;gap:12px}
+
+/* ============ FORMULAIRE ============ */
+.q{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin:14px 0}
+.q .t{font-weight:600;font-size:15.5px}
+.q .why{color:var(--txt-2);font-size:13.5px;margin:2px 0 12px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opts label{display:flex;align-items:center;gap:8px;border:1px solid var(--line-strong);border-radius:999px;padding:6px 14px;font-size:14px;cursor:pointer;background:var(--surface)}
+.opts input{accent-color:var(--blue)}
+.opts label:has(input:checked){border-color:var(--blue);background:var(--blue-tint);color:var(--blue-text)}
+textarea,input[type=text]{width:100%;margin-top:10px;background:var(--bg-2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:14.5px}
+textarea{min-height:80px;resize:vertical}
+textarea:focus,input[type=text]:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-tint)}
+.savebar{position:sticky;bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-radius:14px;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(20px);box-shadow:var(--shadow);margin-top:20px}
+#status{color:var(--txt-2);font-size:13.5px}
+
+@media (max-width:980px){
+  .g3,.g4,.comp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .inspector{grid-template-columns:1fr}
+  .body{grid-template-columns:1fr} .side{display:none}
+  .type-row{grid-template-columns:1fr} .type-row .spec{text-align:left}
+  .sh{flex-wrap:wrap} .sh p{margin:0;text-align:left}
+  .top nav{display:none}
+}
+@media (max-width:640px){
+  .page{padding:0 16px 120px}
+  .g2,.g3,.g4,.comp-grid,.wordmarks,.rule{grid-template-columns:1fr}
+  .logo-stage{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+
+<!-- ===== Symboles SVG réutilisés ===== -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- A · La Bulle -->
+    <symbol id="logoA" viewBox="0 0 100 100">
+      <rect width="100" height="100" rx="23" fill="#000"/>
+      <rect x="19" y="27" width="56" height="40" rx="7" fill="none" stroke="#fff" stroke-width="5.5"/>
+      <circle cx="70" cy="66" r="16" fill="#000"/>
+      <circle cx="70" cy="66" r="12" fill="#0052FF"/>
+      <circle cx="70" cy="66" r="3.6" fill="#fff"/>
+    </symbol>
+    <!-- B · Ouverture -->
+    <symbol id="logoB" viewBox="0 0 100 100">
+      <rect width="100" height="100" rx="23" fill="#000"/>
+      <path d="M69.9 33.3 A26 26 0 1 0 69.9 66.7" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"/>
+      <circle cx="50" cy="50" r="9" fill="#0052FF"/>
+    </symbol>
+    <!-- C · Duo -->
+    <symbol id="logoC" viewBox="0 0 100 100">
+      <rect width="100" height="100" rx="23" fill="#000"/>
+      <rect x="38" y="38" width="15" height="30" fill="#0052FF"/>
+      <rect x="21" y="20" width="32" height="58" rx="8" fill="none" stroke="#fff" stroke-width="5.5"/>
+      <rect x="38" y="38" width="44" height="30" rx="6" fill="none" stroke="#fff" stroke-width="5.5"/>
+    </symbol>
+    <!-- silhouette de la personne filmée -->
+    <symbol id="person" viewBox="0 0 200 220">
+      <ellipse cx="100" cy="70" rx="40" ry="48" fill="#5a6070"/>
+      <path d="M10 220c6-60 42-92 90-92s84 32 90 92z" fill="#454b58"/>
+    </symbol>
+    <!-- icônes de barre latérale -->
+    <symbol id="i-cam" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 10.5l5-3v9l-5-3"/></g></symbol>
+    <symbol id="i-studio" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2.5"/><circle cx="16" cy="13" r="3.2"/><path d="M8 21h8"/></g></symbol>
+    <symbol id="i-lib" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="2.5"/><path d="M10 10l5 2.5-5 2.5z"/></g></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/></g></symbol>
+    <symbol id="i-set" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></g></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M10.5 18.5h3"/></g></symbol>
+  </defs>
+</svg>
+
+<header class="top"><div class="in">
+  <div class="logo"><svg width="26" height="26"><use href="#logoA"/></svg>Connector <span class="pill">Brand v1</span></div>
+  <nav>
+    <a href="#principes">Principes</a><a href="#logo">Logo</a><a href="#couleurs">Couleurs</a><a href="#typo">Typo</a><a href="#composants">Composants</a><a href="#ecrans">Écrans</a><a href="#retours">Retours</a>
+  </nav>
+</div></header>
+
+<div class="page">
+<div class="hero">
+  <div class="eyebrow">Brand design · proposition 1</div>
+  <h1>Noir, blanc, et un seul bleu.</h1>
+  <p>L'identité de Connector&nbsp;: une app Windows qui a la retenue d'une app Apple. Ton image et ton écran sont la vedette, l'interface s'efface. Le bleu, c'est celui de WANE (<code>#0052FF</code>).</p>
+</div>
+
+<!-- ============ 01 PRINCIPES ============ -->
+<section id="principes">
+  <div class="sh"><span class="n">01</span><h2>Principes</h2><p>Inspirés des Human Interface Guidelines d'Apple, appliqués à Windows 11.</p></div>
+  <div class="g3">
+    <div class="card principle"><div class="k">Clarté</div><h3>Une action principale par écran</h3><p class="muted">Un seul bouton bleu visible à la fois. Le reste est en noir, blanc ou gris. Si tout est important, rien ne l'est.</p></div>
+    <div class="card principle"><div class="k">Déférence</div><h3>Le contenu d'abord</h3><p class="muted">L'aperçu vidéo occupe la place. Pas de dégradés, pas d'illustrations décoratives, des bordures fines, beaucoup d'air.</p></div>
+    <div class="card principle"><div class="k">Profondeur</div><h3>Matières plutôt que couleurs</h3><p class="muted">La hiérarchie vient du flou (matière Mica de Windows 11, l'équivalent de la «&nbsp;vibrancy&nbsp;» macOS), des ombres douces et des niveaux de gris.</p></div>
+  </div>
+</section>
+
+<!-- ============ 02 LOGO ============ -->
+<section id="logo">
+  <div class="sh"><span class="n">02</span><h2>Logo</h2><p>Trois pistes, même famille que ton logo WANE (carré noir arrondi). Choisis en bas de page.</p></div>
+
+  <div class="g3">
+    <div class="card logo-opt">
+      <div class="logo-head"><h3>A · La Bulle</h3><span class="pill blue">ma recommandation</span></div>
+      <div class="logo-stage l"><svg width="112" height="112"><use href="#logoA"/></svg>
+        <div class="logo-sizes"><svg width="48" height="48"><use href="#logoA"/></svg><svg width="32" height="32"><use href="#logoA"/></svg><svg width="16" height="16"><use href="#logoA"/></svg></div></div>
+      <p class="muted small" style="margin:0">Un écran + toi en bulle&nbsp;: c'est littéralement ce que fait l'app (la mise en page «&nbsp;Bulle&nbsp;»). Le point blanc évoque l'objectif. Lisible même en 16&nbsp;px dans la barre des tâches.</p>
+    </div>
+    <div class="card logo-opt">
+      <div class="logo-head"><h3>B · Ouverture</h3></div>
+      <div class="logo-stage l"><svg width="112" height="112"><use href="#logoB"/></svg>
+        <div class="logo-sizes"><svg width="48" height="48"><use href="#logoB"/></svg><svg width="32" height="32"><use href="#logoB"/></svg><svg width="16" height="16"><use href="#logoB"/></svg></div></div>
+      <p class="muted small" style="margin:0">Un «&nbsp;C&nbsp;» de Connector qui forme une lentille, le point bleu au centre. Le plus minimal, le plus «&nbsp;Apple&nbsp;» — mais dit moins clairement ce que fait l'app.</p>
+    </div>
+    <div class="card logo-opt">
+      <div class="logo-head"><h3>C · Duo</h3></div>
+      <div class="logo-stage l"><svg width="112" height="112"><use href="#logoC"/></svg>
+        <div class="logo-sizes"><svg width="48" height="48"><use href="#logoC"/></svg><svg width="32" height="32"><use href="#logoC"/></svg><svg width="16" height="16"><use href="#logoC"/></svg></div></div>
+      <p class="muted small" style="margin:0">Le téléphone et l'écran qui se chevauchent&nbsp;; la zone bleue, c'est la connexion. Explicite, mais un peu chargé en petite taille.</p>
+    </div>
+  </div>
+
+  <h3 style="margin:32px 0 12px">Logotype (icône + nom)</h3>
+  <div class="wordmarks">
+    <div class="wm l"><svg width="44" height="44"><use href="#logoA"/></svg><span class="t-inter">Connector</span></div>
+    <div class="wm d"><svg width="44" height="44"><use href="#logoA"/></svg><span class="t-inter">Connector</span></div>
+    <div class="wm l"><svg width="44" height="44"><use href="#logoA"/></svg><span class="t-syne">Connector</span></div>
+    <div class="wm d"><svg width="44" height="44"><use href="#logoA"/></svg><span class="t-syne">Connector</span></div>
+  </div>
+  <p class="muted small">En haut&nbsp;: <b>Inter</b> (sobre, style Apple). En bas&nbsp;: <b>Syne</b>, la police des titres de wane.agency (signature WANE, plus de caractère).</p>
+</section>
+
+<!-- ============ 03 COULEURS ============ -->
+<section id="couleurs">
+  <div class="sh"><span class="n">03</span><h2>Couleurs</h2><p>Deux thèmes, mêmes noms de jetons. Le bleu ne sert qu'à l'action et à la sélection.</p></div>
+
+  <div class="g4">
+    <div class="sw"><div class="c" style="background:#000;color:#fff">#000000</div><div class="m"><b>Noir</b><span>fond sombre, icône</span></div></div>
+    <div class="sw"><div class="c" style="background:#FFFFFF;color:#141416;border-bottom:1px solid var(--line)">#FFFFFF</div><div class="m"><b>Blanc</b><span>fond clair</span></div></div>
+    <div class="sw"><div class="c" style="background:#0052FF;color:#fff">#0052FF</div><div class="m"><b>Bleu WANE</b><span>action · sélection · focus</span></div></div>
+    <div class="sw"><div class="c" style="background:#FF3B30;color:#fff">#FF3B30</div><div class="m"><b>Rouge REC</b><span>uniquement «&nbsp;en enregistrement&nbsp;»</span></div></div>
+  </div>
+
+  <div class="ramp" title="Gris neutres">
+    <div style="background:#000;color:#8E8E99">000</div><div style="background:#0F0F11;color:#8E8E99">0F0F11</div><div style="background:#141416;color:#8E8E99">141416</div><div style="background:#1C1C1F;color:#8E8E99">1C1C1F</div><div style="background:#2A2A30;color:#A8A8B3">2A2A30</div><div style="background:#5B5B66;color:#E3E3E8">5B5B66</div><div style="background:#8E8E99;color:#141416">8E8E99</div><div style="background:#A8A8B3;color:#141416">A8A8B3</div><div style="background:#D1D1D8;color:#5B5B66">D1D1D8</div><div style="background:#E3E3E8;color:#5B5B66">E3E3E8</div><div style="background:#F5F5F7;color:#5B5B66">F5F5F7</div><div style="background:#fff;color:#5B5B66">FFF</div>
+  </div>
+  <div class="ramp" title="Bleus">
+    <div style="background:#003BB8;color:#fff">003BB8 pressé</div><div style="background:#0047DD;color:#fff">0047DD survol</div><div style="background:#0052FF;color:#fff">0052FF base</div><div style="background:#5C8DFF;color:#000">5C8DFF texte sombre</div><div style="background:#B8CFFF;color:#141416">B8CFFF</div><div style="background:#EDF2FD;color:#141416">EDF2FD teinte</div>
+  </div>
+
+  <div class="rule">
+    <div class="card ratio"><div class="demo" style="background:#0052FF;color:#fff">Aa</div><div><b>Blanc sur bleu · 5,7:1</b><div class="muted small">Boutons bleus, élément actif de la barre latérale. ✓ lisible.</div></div></div>
+    <div class="card ratio"><div class="demo" style="background:#000;color:#0052FF;border:1px solid var(--line)">Aa</div><div><b>Bleu sur noir · 3,6:1</b><div class="muted small">Trop faible pour du texte. En sombre, un texte bleu passe en <code>#5C8DFF</code> (6,7:1).</div></div></div>
+    <div class="card ratio"><div class="demo" style="background:#FF3B30;color:#fff">●</div><div><b>Le rouge est réservé</b><div class="muted small">Il ne signifie qu'une chose&nbsp;: «&nbsp;ça enregistre / c'est en direct&nbsp;». Jamais décoratif.</div></div></div>
+  </div>
+</section>
+
+<!-- ============ 04 TYPO ============ -->
+<section id="typo">
+  <div class="sh"><span class="n">04</span><h2>Typographie</h2><p>La police Apple (SF Pro) n'a pas le droit d'être utilisée hors des appareils Apple. Inter est sa plus proche cousine libre.</p></div>
+  <div class="card">
+    <div class="type-row"><span class="meta">Grand titre</span><span style="font-size:26px;font-weight:700;letter-spacing:-.025em">Studio</span><span class="spec">26 / Bold / −2,5 %</span></div>
+    <div class="type-row"><span class="meta">Titre</span><span style="font-size:20px;font-weight:700;letter-spacing:-.02em">Mise en page</span><span class="spec">20 / Bold / −2 %</span></div>
+    <div class="type-row"><span class="meta">En-tête</span><span style="font-size:13px;font-weight:600">Source audio</span><span class="spec">13 / Semibold</span></div>
+    <div class="type-row"><span class="meta">Corps (base de l'app)</span><span style="font-size:13px">Pose ton iPhone sur le trépied puis scanne le code avec l'appareil photo.</span><span class="spec">13 / Regular</span></div>
+    <div class="type-row"><span class="meta">Légende</span><span style="font-size:11px;color:var(--txt-2)">1080p · 30 i/s · 46 ms</span><span class="spec">11 / Regular</span></div>
+    <div class="type-row"><span class="meta">Chrono</span><span style="font-family:var(--mono);font-size:20px">00:12:47</span><span class="spec">JetBrains Mono 20</span></div>
+    <div class="type-row" style="border:0"><span class="meta">Marque (option)</span><span style="font-family:var(--brand);font-size:26px;font-weight:700">Connector</span><span class="spec">Syne 26 / Bold</span></div>
+  </div>
+  <p class="muted small">Comme sur macOS, l'interface est dense&nbsp;: <b>13&nbsp;px</b> pour le texte courant, pas 16. Inter et JetBrains Mono seront embarquées dans l'app (licence libre OFL, ~300&nbsp;Ko).</p>
+</section>
+
+<!-- ============ 05 COMPOSANTS ============ -->
+<section id="composants">
+  <div class="sh"><span class="n">05</span><h2>Composants</h2><p>Les briques de l'interface. Elles sont interactives&nbsp;: clique dessus.</p></div>
+  <div class="comp-grid ui">
+    <div class="comp"><span class="lbl">Boutons</span>
+      <div class="line"><button class="btn primary">Enregistrer</button><button class="btn secondary">Tester</button><button class="btn plain">Annuler</button></div>
+      <div class="line"><button class="btn primary lg">Connecter l'iPhone</button></div>
+    </div>
+    <div class="comp"><span class="lbl">Contrôle segmenté</span>
+      <div class="line"><div class="seg" data-seg><button class="on">16:9</button><button>9:16</button><button>1:1</button></div></div>
+      <div class="line"><div class="seg" data-seg><button>720p</button><button class="on">1080p</button><button>4K</button></div></div>
+    </div>
+    <div class="comp"><span class="lbl">Interrupteurs & curseur</span>
+      <div class="line"><button class="sw-toggle on" data-tog aria-label="Miroir"></button><span>Effet miroir</span></div>
+      <div class="line"><button class="sw-toggle" data-tog aria-label="Bruit"></button><span>Réduction du bruit</span></div>
+      <input class="slider" type="range" value="60" data-slider>
+    </div>
+    <div class="comp"><span class="lbl">Bouton d'enregistrement</span>
+      <div class="line"><button class="rec" data-rec aria-label="Enregistrer"></button><span class="status" data-recstatus>Prêt</span></div>
+    </div>
+    <div class="comp"><span class="lbl">Vumètre</span>
+      <div class="meter" data-meter="24"></div>
+      <div class="line small muted">Noir = OK · bleu = idéal · rouge = sature</div>
+    </div>
+    <div class="comp"><span class="lbl">Statut, raccourci, liste</span>
+      <div class="line"><span class="status">iPhone 13 connecté</span><span class="status live">En direct</span></div>
+      <div class="line small"><span>Zoom</span><span class="kbd">Ctrl</span>+<span class="kbd">Clic droit</span></div>
+      <select class="sel"><option>Micro sans fil (USB)</option><option>iPhone 13</option><option>Micro du PC</option></select>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 06 ÉCRANS ============ -->
+<section id="ecrans">
+  <div class="sh"><span class="n">06</span><h2>Exemples d'interface</h2><p>Fenêtre Windows 11 (boutons à droite) avec le langage visuel d'Apple.</p></div>
+  <div class="mock-tools">
+    <span class="muted small">Ces maquettes sont en HTML&nbsp;: c'est quasiment le code de l'app finale (Tauri = interface web).</span>
+    <div class="seg" id="themeSeg"><button data-t="light">Clair</button><button data-t="dark" class="on">Sombre</button></div>
+  </div>
+
+  <div id="mocks" data-theme="dark" class="ui">
+
+  <!-- ===== Écran 1 : Webcam ===== -->
+  <div class="win">
+    <div class="titlebar"><svg width="16" height="16"><use href="#logoA"/></svg><b>Connector</b><span>— Webcam</span>
+      <div class="wctl"><span>─</span><span>▢</span><span>✕</span></div></div>
+    <div class="body">
+      <aside class="side">
+        <a class="on" href="#ecrans"><svg><use href="#i-cam"/></svg>Webcam</a>
+        <a href="#ecrans"><svg><use href="#i-studio"/></svg>Studio</a>
+        <a href="#ecrans"><svg><use href="#i-lib"/></svg>Enregistrements</a>
+        <div class="sec">RÉGLAGES</div>
+        <a href="#ecrans"><svg><use href="#i-mic"/></svg>Audio</a>
+        <a href="#ecrans"><svg><use href="#i-set"/></svg>Préférences</a>
+        <div class="dev"><div style="display:flex;align-items:center;gap:8px"><svg width="16" height="16" style="color:var(--txt-2)"><use href="#i-phone"/></svg><b>iPhone 13</b></div><div class="muted" style="margin-top:4px">Wi-Fi 5 GHz · signal excellent</div></div>
+      </aside>
+      <div class="main">
+        <div class="hdr"><h4>Webcam</h4><span class="status">Connecté</span>
+          <div class="sp"><button class="btn secondary">Déconnecter</button></div></div>
+        <div class="preview">
+          <div class="cam"><svg viewBox="0 0 200 220"><use href="#person"/></svg></div>
+          <div class="overlay"><span>Connector Camera</span><span>1080p · 30 i/s</span><span>46 ms</span></div>
+        </div>
+        <div class="group">
+          <div class="row"><span style="flex:1">Objectif</span><div class="seg" data-seg><button class="on">1×</button><button>0,5×</button></div></div>
+          <div class="row"><span style="flex:1">Résolution</span><div class="seg" data-seg><button>720p</button><button class="on">1080p</button></div></div>
+          <div class="row"><span style="flex:1">Effet miroir<div class="muted small">Pour toi uniquement, ton interlocuteur te voit à l'endroit</div></span><button class="sw-toggle on" data-tog></button></div>
+          <div class="row"><span style="flex:1">Lancer au démarrage de Windows</span><button class="sw-toggle" data-tog></button></div>
+        </div>
+        <p class="muted small" style="margin:0">Dans Meet, Teams ou Zoom, choisis <b style="color:var(--txt)">Connector Camera</b> comme caméra. Le son reste celui de ton PC.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Écran 2 : Studio ===== -->
+  <div class="win">
+    <div class="titlebar"><svg width="16" height="16"><use href="#logoA"/></svg><b>Connector</b><span>— Studio</span>
+      <div class="wctl"><span>─</span><span>▢</span><span>✕</span></div></div>
+    <div class="body">
+      <aside class="side">
+        <a href="#ecrans"><svg><use href="#i-cam"/></svg>Webcam</a>
+        <a class="on" href="#ecrans"><svg><use href="#i-studio"/></svg>Studio</a>
+        <a href="#ecrans"><svg><use href="#i-lib"/></svg>Enregistrements</a>
+        <div class="sec">RÉGLAGES</div>
+        <a href="#ecrans"><svg><use href="#i-mic"/></svg>Audio</a>
+        <a href="#ecrans"><svg><use href="#i-set"/></svg>Préférences</a>
+        <div class="dev"><div style="display:flex;align-items:center;gap:8px"><svg width="16" height="16" style="color:var(--txt-2)"><use href="#i-phone"/></svg><b>iPhone 13</b></div><div class="muted" style="margin-top:4px">Batterie 84 % · en charge</div></div>
+      </aside>
+      <div class="main">
+        <div class="hdr"><h4>Studio</h4><span class="status live">Enregistrement</span>
+          <div class="sp"><div class="seg" data-seg><button class="on">16:9</button><button>9:16</button><button>1:1</button></div></div></div>
+        <div class="inspector">
+          <div class="panel">
+            <div class="preview">
+              <div class="screen" style="inset:0"><div class="bar"><i></i><i></i><i></i></div>
+                <div class="code"><i style="width:42%"></i><i style="width:66%;background:#2f4a7a"></i><i style="width:58%"></i><i style="width:30%"></i><i style="width:72%"></i><i style="width:50%;background:#2f4a7a"></i><i style="width:64%"></i><i style="width:38%"></i></div></div>
+              <div class="zoomring" style="left:9%;top:24%;width:44%;height:30%"></div>
+              <div style="position:absolute;right:3.5%;bottom:5%;width:22%;aspect-ratio:1;border-radius:50%;overflow:hidden;box-shadow:0 0 0 3px #fff,0 8px 20px rgba(0,0,0,.4)"><div class="cam"><svg viewBox="0 0 200 220"><use href="#person"/></svg></div></div>
+              <div class="overlay"><span>Zoom ×1,8</span></div>
+            </div>
+            <div class="recbar">
+              <button class="rec on" data-rec aria-label="Arrêter"></button>
+              <span class="time" data-timer>00:12:47</span>
+              <div class="meter" data-meter="20" style="flex:1;max-width:220px"></div>
+              <span class="muted small" style="margin-left:auto">Zoom&nbsp;: <span class="kbd">Ctrl</span> + <span class="kbd">Clic droit</span></span>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="ttl">MISE EN PAGE</div>
+            <div class="layouts" data-lt>
+              <div class="lt on"><i style="inset:10% 8%"></i><i class="c" style="width:26%;aspect-ratio:1;right:6%;bottom:8%"></i></div>
+              <div class="lt"><i style="left:6%;top:10%;width:42%;bottom:10%"></i><i class="c sq" style="right:6%;top:10%;width:42%;bottom:10%"></i></div>
+              <div class="lt"><i style="left:6%;top:10%;width:58%;bottom:10%"></i><i class="c sq" style="right:6%;top:10%;width:26%;bottom:10%"></i></div>
+              <div class="lt"><i class="c sq" style="inset:10% 8%"></i><i style="right:12%;top:16%;width:30%;height:30%;background:var(--txt-2)"></i></div>
+              <div class="lt"><i style="inset:10% 8%"></i></div>
+              <div class="lt"><i class="c sq" style="inset:10% 8%"></i></div>
+            </div>
+            <div class="ttl">SOURCES</div>
+            <div class="group">
+              <div class="row"><span style="flex:1">Écran</span><select class="sel"><option>Écran 1</option><option>Fenêtre…</option><option>Zone…</option></select></div>
+              <div class="row"><span style="flex:1">Caméra</span><span class="muted">iPhone 13</span></div>
+              <div class="row"><span style="flex:1">Micro</span><select class="sel"><option>iPhone 13</option><option>Micro sans fil</option><option>Micro du PC</option></select></div>
+            </div>
+            <div class="group">
+              <div class="row"><span style="flex:1">Zoom au clic</span><button class="sw-toggle on" data-tog></button></div>
+              <div class="row"><span style="flex:1">Curseur lissé</span><button class="sw-toggle on" data-tog></button></div>
+              <div class="row"><span style="flex:1">Prompteur</span><button class="sw-toggle" data-tog></button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Écran 3 : Audio ===== -->
+  <div class="win">
+    <div class="titlebar"><svg width="16" height="16"><use href="#logoA"/></svg><b>Connector</b><span>— Audio</span>
+      <div class="wctl"><span>─</span><span>▢</span><span>✕</span></div></div>
+    <div class="body" style="min-height:440px">
+      <aside class="side">
+        <a href="#ecrans"><svg><use href="#i-cam"/></svg>Webcam</a>
+        <a href="#ecrans"><svg><use href="#i-studio"/></svg>Studio</a>
+        <a href="#ecrans"><svg><use href="#i-lib"/></svg>Enregistrements</a>
+        <div class="sec">RÉGLAGES</div>
+        <a class="on" href="#ecrans"><svg><use href="#i-mic"/></svg>Audio</a>
+        <a href="#ecrans"><svg><use href="#i-set"/></svg>Préférences</a>
+      </aside>
+      <div class="main">
+        <div class="hdr"><h4>Audio</h4><span class="muted small">Micro utilisé par le Studio</span></div>
+        <div class="group" data-radios>
+          <div class="row"><span class="radio"></span><span style="flex:1">Micro du PC<div class="muted small">Réseau de microphones intégré</div></span></div>
+          <div class="row"><span class="radio on"></span><span style="flex:1">Micro sans fil<div class="muted small">Récepteur USB</div></span><span class="pill blue">Actif</span></div>
+          <div class="row"><span class="radio"></span><span style="flex:1">iPhone 13<div class="muted small">Envoyé avec la vidéo · Studio uniquement</div></span></div>
+        </div>
+        <div class="card" style="padding:18px;border-radius:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b>Niveau d'entrée</b><span class="muted small" data-db>−18 dB</span></div>
+          <div class="big-meter" data-bigmeter></div>
+          <div style="display:flex;justify-content:space-between" class="muted small"><span>Trop bas</span><span>Zone idéale</span><span>Sature</span></div>
+          <div style="display:flex;align-items:center;gap:14px;margin-top:16px"><span style="width:90px">Gain</span><input class="slider" type="range" value="72" data-slider><span class="muted small" style="width:52px;text-align:right">+9 dB</span></div>
+        </div>
+        <div class="group">
+          <div class="row"><span style="flex:1">Niveau automatique<div class="muted small">Remonte une voix trop faible, sans saturer</div></span><button class="sw-toggle on" data-tog></button></div>
+          <div class="row"><span style="flex:1">Réduction du bruit</span><button class="sw-toggle on" data-tog></button></div>
+        </div>
+        <div class="hdr"><button class="btn primary">Tester : m'enregistrer 5 s</button><button class="btn secondary">Réécouter</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Écran 4 : Appairage + menu de la barre des tâches ===== -->
+  <div class="win">
+    <div class="titlebar"><svg width="16" height="16"><use href="#logoA"/></svg><b>Connector</b><span>— Connecter un iPhone</span>
+      <div class="wctl"><span>─</span><span>▢</span><span>✕</span></div></div>
+    <div style="display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:40px;padding:36px 40px;align-items:center">
+      <svg class="qr" viewBox="0 0 29 29" id="qr" shape-rendering="crispEdges"></svg>
+      <div class="steps">
+        <h4 style="margin:0 0 4px;font-size:22px;letter-spacing:-.02em">Connecte ton iPhone</h4>
+        <div class="s"><b>1</b><div>Mets l'iPhone sur le <b>même Wi-Fi</b> que ce PC.</div></div>
+        <div class="s"><b>2</b><div>Ouvre l'<b>Appareil photo</b> et vise ce code.</div></div>
+        <div class="s"><b>3</b><div>Touche <b>Autoriser la caméra</b>. C'est tout — la prochaine fois, ce sera automatique.</div></div>
+        <div style="margin-top:6px"><span class="status">En attente de l'iPhone…</span></div>
+      </div>
+      <div class="tray">
+        <div style="display:flex;align-items:center;gap:10px"><svg width="28" height="28"><use href="#logoA"/></svg><div><b>Connector</b><div class="muted small">Menu de la barre des tâches</div></div></div>
+        <div class="group">
+          <div class="row"><span style="flex:1">Webcam</span><button class="sw-toggle on" data-tog></button></div>
+          <div class="row"><span style="flex:1">iPhone 13</span><span class="status">46 ms</span></div>
+        </div>
+        <button class="btn secondary" style="justify-content:center">Ouvrir le Studio</button>
+      </div>
+    </div>
+  </div>
+
+  </div>
+</section>
+
+<!-- ============ 07 RETOURS ============ -->
+<section id="retours">
+  <div class="sh"><span class="n">07</span><h2>Tes retours</h2><p>Enregistrés dans <code>docs/brand/retours.json</code>.</p></div>
+  <form id="f">
+    <div class="q"><div class="t">Logo</div><div class="why">Quelle piste on garde ?</div>
+      <div class="opts"><label><input type="radio" name="logo" value="A-bulle"> A · La Bulle</label><label><input type="radio" name="logo" value="B-ouverture"> B · Ouverture</label><label><input type="radio" name="logo" value="C-duo"> C · Duo</label><label><input type="radio" name="logo" value="autre"> Aucune, autre idée</label></div>
+      <textarea name="logo_notes" placeholder="Ajustements (épaisseur, place de la bulle, couleur du point…)"></textarea></div>
+    <div class="q"><div class="t">Police du nom « Connector »</div><div class="why">L'interface reste en Inter dans tous les cas.</div>
+      <div class="opts"><label><input type="radio" name="wordmark" value="inter"> Inter (sobre, Apple)</label><label><input type="radio" name="wordmark" value="syne"> Syne (signature WANE)</label></div></div>
+    <div class="q"><div class="t">Thème par défaut de l'app</div>
+      <div class="opts"><label><input type="radio" name="theme" value="systeme"> Suivre Windows</label><label><input type="radio" name="theme" value="sombre"> Toujours sombre</label><label><input type="radio" name="theme" value="clair"> Toujours clair</label></div></div>
+    <div class="q"><div class="t">Nom de l'app</div><div class="why">J'ai gardé «&nbsp;Connector&nbsp;» (le nom du dossier). Tu veux le garder, le lier à WANE (ex. «&nbsp;Connector by WANE&nbsp;»), ou autre chose ?</div>
+      <input type="text" name="nom" placeholder="Connector"></div>
+    <div class="q"><div class="t">Couleurs, typo, écrans</div><div class="why">Ce qui te plaît, ce qui te gêne, ce qui manque. Cite la section (ex. «&nbsp;06 Studio : …&nbsp;»).</div>
+      <textarea name="libre" style="min-height:130px" placeholder="Tes retours"></textarea></div>
+    <div class="savebar"><span id="status">Pas encore enregistré.</span><button type="submit" class="btn primary lg">Enregistrer mes retours</button></div>
+  </form>
+</section>
+</div>
+
+<script>
+// thème des maquettes
+const mocks=document.getElementById('mocks');
+document.querySelectorAll('#themeSeg button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#themeSeg button').forEach(x=>x.classList.toggle('on',x===b));
+  mocks.dataset.theme=b.dataset.t;
+});
+// contrôles segmentés / interrupteurs / curseurs
+document.querySelectorAll('[data-seg]').forEach(s=>s.querySelectorAll('button').forEach(b=>b.onclick=()=>s.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))));
+document.querySelectorAll('[data-tog]').forEach(t=>t.onclick=()=>t.classList.toggle('on'));
+document.querySelectorAll('[data-slider]').forEach(s=>{const u=()=>s.style.setProperty('--v',s.value+'%');s.oninput=u;u();});
+document.querySelectorAll('[data-lt]').forEach(g=>g.querySelectorAll('.lt').forEach(l=>l.onclick=()=>g.querySelectorAll('.lt').forEach(x=>x.classList.toggle('on',x===l))));
+document.querySelectorAll('[data-radios]').forEach(g=>g.querySelectorAll('.row').forEach(r=>r.onclick=()=>g.querySelectorAll('.radio').forEach(x=>x.classList.toggle('on',r.contains(x)))));
+document.querySelectorAll('[data-rec]').forEach(b=>b.onclick=()=>{b.classList.toggle('on');const s=document.querySelector('[data-recstatus]');if(s&&b.closest('.comp')){s.textContent=b.classList.contains('on')?'Enregistrement':'Prêt';s.classList.toggle('live',b.classList.contains('on'));}});
+// vumètres animés
+const meters=[...document.querySelectorAll('[data-meter]')].map(m=>{const n=+m.dataset.meter;for(let i=0;i<n;i++)m.appendChild(document.createElement('i'));return m;});
+const big=document.querySelector('[data-bigmeter]');const BN=40;for(let i=0;i<BN;i++)big.appendChild(document.createElement('i'));
+let t=0;
+function level(){t+=1;return Math.max(0,Math.min(1,.55+.25*Math.sin(t/3.1)+.18*Math.sin(t/1.3)+(Math.random()-.5)*.2));}
+setInterval(()=>{
+  const v=level();
+  meters.forEach(m=>{const bars=m.children,n=bars.length,on=Math.round(v*n);[...bars].forEach((b,i)=>{b.className='';if(i<on){b.className='on'+(i>=n*.92?' clip':i>=n*.6?' hot':'');}});});
+  const bars=big.children,on=Math.round(v*BN);[...bars].forEach((b,i)=>{b.style.background=i<on?(i>=BN*.9?'var(--rec)':i>=BN*.55?'var(--blue)':'var(--txt)'):'';});
+  const db=document.querySelector('[data-db]');if(db)db.textContent=Math.round(-40+v*36)+' dB';
+},90);
+// chrono
+const timer=document.querySelector('[data-timer]');let secs=767;
+setInterval(()=>{secs++;const h=String(Math.floor(secs/3600)).padStart(2,'0'),m=String(Math.floor(secs/60)%60).padStart(2,'0'),s=String(secs%60).padStart(2,'0');timer.textContent=`${h}:${m}:${s}`;},1000);
+// faux QR code déterministe
+(function(){const svg=document.getElementById('qr');let seed=7;const r=()=>(seed=(seed*16807)%2147483647)/2147483647;let d='';
+  const finder=(x,y)=>{for(let i=0;i<7;i++)for(let j=0;j<7;j++){const e=i===0||i===6||j===0||j===6,c=i>=2&&i<=4&&j>=2&&j<=4;if(e||c)d+=`M${x+i} ${y+j}h1v1h-1z`;}};
+  const inF=(x,y)=>(x<8&&y<8)||(x>20&&y<8)||(x<8&&y>20);
+  for(let x=0;x<29;x++)for(let y=0;y<29;y++){if(inF(x,y))continue;if(x>=11&&x<=17&&y>=11&&y<=17)continue;if(r()>.52)d+=`M${x} ${y}h1v1h-1z`;}
+  finder(0,0);finder(22,0);finder(0,22);
+  svg.innerHTML=`<path d="${d}" fill="#000"/><g transform="translate(11.5 11.5) scale(.06)"><use href="#logoA"/></g>`;
+})();
+// formulaire
+const f=document.getElementById('f'),st=document.getElementById('status'),API='/api/feedback/brand';
+function collect(){const o={};for(const el of f.elements){if(!el.name)continue;if(el.type==='radio'){if(el.checked)o[el.name]=el.value;else o[el.name]??=null;}else o[el.name]=el.value.trim();}return o;}
+fetch(API).then(r=>r.ok?r.json():null).then(d=>{if(!d)return;for(const el of f.elements){if(!el.name||!(el.name in d.reponses))continue;const v=d.reponses[el.name];if(el.type==='radio')el.checked=v===el.value;else el.value=v??'';}st.textContent='Retours chargés ('+new Date(d.enregistre_le).toLocaleString('fr-FR')+').';}).catch(()=>{});
+f.onsubmit=async e=>{e.preventDefault();st.textContent='Enregistrement…';try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collect())});if(!r.ok)throw new Error(r.status);st.textContent='✔ Enregistré dans docs/brand/retours.json — '+new Date().toLocaleTimeString('fr-FR');}catch(err){st.textContent='✖ Échec ('+err.message+')';}};
+</script>
+</body>
+</html>

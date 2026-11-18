@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "analyse",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["tools/review_server.py", "4780"],
+      "port": 4780
+    },
+    {
+      "name": "relais-iphone",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["tools/spike-relay/server.mjs"],
+      "port": 8080
+    }
+  ]
+}

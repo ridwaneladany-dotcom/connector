@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>Connector</title>
+<link rel="icon" href="/logo.svg">
+<style>
+  :root{--blue:#0052FF;--blue-text:#5C8DFF;--rec:#FF3B30;--txt:#FCFCFD;--txt-2:#A8A8B3;--txt-3:#6E6E7A;--surface:#141416;--line:#2A2A30}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#000;color:var(--txt);font:15px/1.5 -apple-system,system-ui,sans-serif}
+  main{min-height:100%;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px)}
+  header{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px}
+  header img{width:30px;height:30px;border-radius:23%;box-shadow:0 0 0 1px #3A3A42}
+  .status{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--txt-2);font-weight:500}
+  .status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--txt-3)}
+  .status.ok::before{background:var(--blue)} .status.live::before{background:var(--rec)}
+  video{width:100%;aspect-ratio:16/9;background:#0b0b0d;border-radius:14px;margin:20px 0 14px;object-fit:cover}
+  .group{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .row{display:flex;align-items:center;gap:12px;padding:12px 14px;font-size:15px}
+  .row + .row{border-top:1px solid var(--line)}
+  .row span:first-child{flex:1}
+  .seg{display:inline-flex;background:#1C1C1F;border-radius:9px;padding:2px}
+  .seg button{font:inherit;font-size:14px;border:0;background:transparent;color:var(--txt-2);padding:5px 14px;border-radius:7px}
+  .seg button.on{background:#3A3A42;color:var(--txt)}
+  .stats{font:12px/1.6 ui-monospace,Menlo,monospace;color:var(--txt-2);margin:14px 2px;white-space:pre-wrap;min-height:60px}
+  button.primary{margin-top:auto;font:inherit;font-weight:600;font-size:17px;background:var(--blue);color:#fff;border:0;border-radius:14px;padding:16px}
+  button.primary.stop{background:#1C1C1F;color:var(--txt)}
+  .err{color:#ff8a80;font-size:14px;margin-top:10px}
+  #blackout{position:fixed;inset:0;background:#000;display:none;align-items:center;justify-content:center;color:#2A2A30;font-size:13px;z-index:9}
+</style>
+</head>
+<body>
+<main>
+  <header><img src="/logo.svg" alt="">Connector<span class="status" id="st">Hors ligne</span></header>
+  <video id="v" playsinline muted autoplay></video>
+  <div class="group">
+    <div class="row"><span>Objectif</span><div class="seg" id="lens"><button data-v="wide" class="on">1×</button><button data-v="ultra">0,5×</button><button data-v="front">Avant</button></div></div>
+    <div class="row"><span>Résolution</span><div class="seg" id="res"><button data-v="720">720p</button><button data-v="1080" class="on">1080p</button></div></div>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="err" id="err"></div>
+  <button class="primary" id="go">Démarrer la caméra</button>
+</main>
+<div id="blackout">Touchez pour réafficher</div>
+<script type="module" src="/phone.js"></script>
+</body>
+</html>

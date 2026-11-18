@@ -1,0 +1,13 @@
+{
+  "name": "connector-spike-relay",
+  "private": true,
+  "type": "module",
+  "description": "Preuve B : relais iPhone -> PC (HTTPS + WebSocket) et mesure de latence",
+  "scripts": {
+    "certs": "bash make-certs.sh",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

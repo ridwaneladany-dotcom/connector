@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Connector — Mesure de latence</title>
+<style>
+  body{margin:0;background:#000;color:#FCFCFD;font:14px/1.5 "Segoe UI",system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;padding:20px;min-height:100vh;box-sizing:border-box}
+  canvas{width:100%;height:auto;max-height:70vh;object-fit:contain;background:#0b0b0d;border-radius:12px;display:block}
+  #clock{font:600 64px/1 "JetBrains Mono",Consolas,monospace;letter-spacing:-.02em;margin:18px 0 6px;font-variant-numeric:tabular-nums}
+  .muted{color:#A8A8B3}
+  .card{background:#141416;border:1px solid #2A2A30;border-radius:12px;padding:16px;margin-bottom:14px}
+  .k{display:flex;justify-content:space-between;padding:4px 0;font-variant-numeric:tabular-nums}
+  .k b{font-weight:600}
+  .big{font:600 34px/1 "JetBrains Mono",Consolas,monospace}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#6E6E7A;margin-right:6px}
+  .dot.ok{background:#0052FF}
+  button{font:inherit;font-weight:500;background:#1C1C1F;color:#FCFCFD;border:1px solid #3A3A42;border-radius:8px;padding:6px 12px;cursor:pointer}
+  h2{font-size:12px;color:#6E6E7A;letter-spacing:.04em;margin:0 0 8px}
+</style>
+</head>
+<body>
+<div>
+  <canvas id="c" width="1920" height="1080"></canvas>
+  <div id="clock">00:00:00.000</div>
+  <div class="muted">Méthode « chrono filmé » : pointe l'iPhone vers ce chrono. Sur l'image reçue, le chrono filmé est en retard sur le vrai : l'écart = latence totale (caméra + encodage + Wi-Fi + décodage + affichage). Fais une capture d'écran pour figer les deux valeurs.</div>
+</div>
+<div>
+  <div class="card"><h2>IPHONE</h2><div><span class="dot" id="dot"></span><span id="ph">en attente…</span></div><div class="muted" id="cfg" style="margin-top:6px;font-size:12.5px"></div></div>
+  <div class="card"><h2>LATENCE CAPTURE → AFFICHAGE (hors capteur)</h2><div class="big" id="lat">— ms</div><div class="k"><span>moyenne 5 s</span><b id="lavg">—</b></div><div class="k"><span>p95 5 s</span><b id="lp95">—</b></div><div class="k"><span>dont décodage</span><b id="ldec">—</b></div></div>
+  <div class="card"><h2>FLUX</h2><div class="k"><span>Images/s</span><b id="fps">—</b></div><div class="k"><span>Débit</span><b id="br">—</b></div><div class="k"><span>Images sautées (attente clé)</span><b id="skip">0</b></div><div class="k"><span>Erreurs décodeur</span><b id="derr">0</b></div></div>
+  <div class="card"><h2>OBJECTIF</h2><button data-l="wide">1×</button> <button data-l="ultra">0,5×</button> <button data-l="front">Avant</button></div>
+  <div class="card"><h2>JOURNAL</h2><div id="log" class="muted" style="font:12px/1.5 Consolas,monospace;max-height:160px;overflow:auto"></div></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const ctx = $("c").getContext("2d");
+let ws, decoder, cfg, waitingKey = true, frames = 0, bytes = 0, skipped = 0, derr = 0, lats = [], decs = [];
+const pending = new Map();
+const log = (m) => { $("log").textContent = new Date().toLocaleTimeString() + " " + m + "\n" + $("log").textContent; };
+
+function makeDecoder() {
+  decoder?.close?.();
+  decoder = new VideoDecoder({
+    output: (frame) => {
+      const p = pending.get(frame.timestamp); pending.delete(frame.timestamp);
+      if ($("c").width !== frame.displayWidth) { $("c").width = frame.displayWidth; $("c").height = frame.displayHeight; }
+      ctx.drawImage(frame, 0, 0);
+      frame.close();
+      if (p) { const now = Date.now(); lats.push({ t: now, v: now - p.cap }); decs.push({ t: now, v: performance.now() - p.recv }); }
+      frames++;
+    },
+    error: (e) => { derr++; $("derr").textContent = derr; log("décodeur : " + e.message); waitingKey = true; setTimeout(makeDecoder, 0); },
+  });
+  decoder.configure({ codec: cfg.codec, optimizeForLatency: true, hardwareAcceleration: "prefer-hardware" });
+  waitingKey = true;
+  ws?.readyState === 1 && ws.send(JSON.stringify({ t: "keyframe" }));
+}
+
+function connect() {
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?role=viewer`);
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => log("connecté au relais");
+  ws.onclose = () => { log("relais perdu, reconnexion…"); setTimeout(connect, 1000); };
+  ws.onmessage = (e) => {
+    if (typeof e.data === "string") {
+      const m = JSON.parse(e.data);
+      if (m.t === "config") { cfg = m; $("cfg").textContent = `${m.codec} · ${m.width}×${m.height}`; log("config " + m.codec + " " + m.width + "x" + m.height); makeDecoder(); }
+      if (m.t === "phone") { $("dot").className = "dot" + (m.connected ? " ok" : ""); $("ph").textContent = m.connected ? "connecté" : "déconnecté"; }
+      return;
+    }
+    const dv = new DataView(e.data), key = dv.getUint8(1) === 1, cap = dv.getFloat64(2), ts = dv.getFloat64(10);
+    bytes += e.data.byteLength;
+    if (!decoder || decoder.state !== "configured") return;
+    if (waitingKey && !key) { skipped++; $("skip").textContent = skipped; return; }
+    waitingKey = false;
+    pending.set(ts, { cap, recv: performance.now() });
+    if (pending.size > 120) pending.delete(pending.keys().next().value);
+    decoder.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: ts, data: new Uint8Array(e.data, 18) }));
+  };
+}
+
+document.querySelectorAll("[data-l]").forEach((b) => (b.onclick = () => ws.send(JSON.stringify({ t: "lens", v: b.dataset.l }))));
+
+function pad(n, l = 2) { return String(n).padStart(l, "0"); }
+(function tick() { const d = new Date(); $("clock").textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`; requestAnimationFrame(tick); })();
+
+setInterval(() => {
+  const now = Date.now();
+  lats = lats.filter((x) => now - x.t < 5000); decs = decs.filter((x) => now - x.t < 5000);
+  const s = lats.map((x) => x.v).sort((a, b) => a - b);
+  if (s.length) {
+    $("lat").textContent = Math.round(s[s.length - 1 - Math.floor(s.length / 2)]) + " ms";
+    $("lavg").textContent = Math.round(s.reduce((a, b) => a + b, 0) / s.length) + " ms";
+    $("lp95").textContent = Math.round(s[Math.floor(s.length * 0.95)]) + " ms";
+    $("ldec").textContent = Math.round(decs.reduce((a, b) => a + b.v, 0) / decs.length) + " ms";
+  }
+  $("fps").textContent = frames; $("br").textContent = (bytes * 8 / 1e6).toFixed(1) + " Mb/s";
+  frames = 0; bytes = 0;
+}, 1000);
+
+connect();
+</script>
+</body>
+</html>

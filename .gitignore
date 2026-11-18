@@ -1,0 +1,23 @@
+# dépendances et builds
+node_modules/
+target/
+build/
+dist/
+out/
+*.pdb
+*.obj
+*.ilk
+
+# certificats locaux et secrets d'appairage
+certs/
+
+# journaux et enregistrements
+tools/logs/
+*.log
+recordings/
+
+# OS / éditeurs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
