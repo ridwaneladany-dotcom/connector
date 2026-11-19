@@ -3,6 +3,15 @@
 ;  - autorise Connector dans le pare-feu sur tous les réseaux (le Wi-Fi peut être déclaré « Public »)
 ; Désinstallation : l'inverse.
 
+; Mise à jour : la DLL peut être encore chargée par Frame Server (elle ne peut alors pas être remplacée).
+; Windows autorise à renommer un fichier en cours d'utilisation : on l'écarte, la nouvelle prend sa place.
+!macro NSIS_HOOK_PREINSTALL
+  Delete "$INSTDIR\ConnectorVCam.old.dll"
+  IfFileExists "$INSTDIR\ConnectorVCam.dll" 0 +3
+    Rename "$INSTDIR\ConnectorVCam.dll" "$INSTDIR\ConnectorVCam.old.dll"
+    Delete "$INSTDIR\ConnectorVCam.old.dll"
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   DetailPrint "Enregistrement de la caméra virtuelle Connector Camera…"
   ExecWait '"$SYSDIR\regsvr32.exe" /s "$INSTDIR\ConnectorVCam.dll"'
@@ -14,4 +23,5 @@
 !macro NSIS_HOOK_PREUNINSTALL
   ExecWait '"$SYSDIR\regsvr32.exe" /u /s "$INSTDIR\ConnectorVCam.dll"'
   ExecWait 'netsh advfirewall firewall delete rule name="Connector"'
+  Delete "$INSTDIR\ConnectorVCam.old.dll"
 !macroend

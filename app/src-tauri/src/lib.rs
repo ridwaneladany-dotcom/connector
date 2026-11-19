@@ -1,5 +1,6 @@
 //! Cœur de Connector : fenêtres, barre des tâches, raccourcis, et serveur local intégré (iPhone + prises).
 
+mod update;
 mod server;
 mod webcam;
 use std::sync::{Arc, Mutex};
@@ -141,7 +142,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
-        .invoke_handler(tauri::generate_handler![open_main, quit_app, cursor_rel, server_info, webcam_status, webcam_enable, set_capture_exclusion, disk_free, set_recordings_dir])
+        .invoke_handler(tauri::generate_handler![open_main, quit_app, cursor_rel, server_info, webcam_status, webcam_enable, set_capture_exclusion, disk_free, set_recordings_dir, update::check_update, update::install_update])
         .setup(|app| {
             // Serveur local : iPhone (HTTPS), interface (HTTP localhost), installation du certificat
             // dossier des prises : Vidéos\Connector (en développement : variable CONNECTOR_RECORDINGS)

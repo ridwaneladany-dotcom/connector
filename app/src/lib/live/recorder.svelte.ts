@@ -4,11 +4,12 @@
 //   camera.mp4  flux H.264 de l'iPhone écrit tel quel par le PC (aucun ré-encodage, finalisation instantanée).
 //               Le « master » enregistré sur l'iPhone via Safari a été testé puis abandonné (revue n°4) :
 //               iPhone brûlant, envoi de plusieurs minutes, images noires.
-//   ecran.webm  capture de l'écran du PC (getDisplayMedia)
-//   micro.webm  micro du PC (si la source audio choisie n'est pas l'iPhone)
+//   ecran.mp4   capture de l'écran du PC, H.264 matériel, 1 image clé / s (encode.ts) — WebM en secours
+//   micro.mp4   micro du PC en AAC (si la source audio choisie n'est pas l'iPhone) — WebM en secours
 //   take.json   métadonnées : horodatages (synchro), scènes / mises en page, zooms, format, réglages
 import { liveFeed } from "./feed.svelte";
 import { H264Mp4Writer } from "./h264mux";
+import { ScreenTrackWriter, MicTrackWriter, webcodecsRecording } from "./encode";
 import { log } from "$lib/log.svelte";
 
 const API = "http://localhost:8080/api";
@@ -74,6 +75,7 @@ class StudioRecorder {
   #ups: Uploader[] = [];
   #mic: MediaStream | null = null;
   #cam: H264Mp4Writer | null = null;
+  #writers: { key: string; file: string; w: ScreenTrackWriter | MicTrackWriter; mime: string; width?: number; height?: number }[] = [];
   #offPacket: (() => void) | null = null;
   camFrames = $state(0);
 
@@ -111,7 +113,7 @@ class StudioRecorder {
     this.#take = `prise-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}`;
     const now = Date.now();
     this.#meta = { id: this.#take, title: opts.title, startedAt: now, duration: 0, format: opts.format, tracks: {}, timeline: { scenes: [], zooms: [] }, status: "brut" };
-    this.#recs = []; this.#ups = [];
+    this.#recs = []; this.#ups = []; this.#writers = [];
     this.phoneSent = 0; this.phonePending = 0;
 
     // 1. iPhone : le flux reçu est écrit tel quel en MP4 (le téléphone augmente son débit pendant la prise)
@@ -135,7 +137,9 @@ class StudioRecorder {
     }
 
     // 2. écran du PC (texte net : débit élevé)
-    if (this.screen && this.screen.getVideoTracks()[0]?.readyState === "live") this.#record(this.screen, "ecran", "video", 16_000_000);
+    if (this.screen && this.screen.getVideoTracks()[0]?.readyState === "live") {
+      if (!(await this.#encodeScreen(this.screen.getVideoTracks()[0]))) this.#record(this.screen, "ecran", "video", 16_000_000);
+    }
     else log("warn", `Écran non enregistré : ${this.screen ? "la capture s'est arrêtée" : "aucun écran choisi"}`);
     // 3. micro du PC
     if (opts.phoneMic && liveFeed.live) {
@@ -149,10 +153,38 @@ class StudioRecorder {
       });
       liveFeed.send({ t: "audio-rec", take });
       log("info", "Piste micro : micro de l'iPhone");
-    } else if (opts.mic) this.#record(opts.mic, "micro", "audio", 0);
+    } else if (opts.mic) {
+      const t = opts.mic.getAudioTracks()[0];
+      if (!t || !(await this.#encodeMic(t))) this.#record(opts.mic, "micro", "audio", 0);
+    }
     else log("warn", "Aucun micro actif : la prise sera sans son");
     this.phase = "recording";
     return true;
+  }
+
+  /** Écran en H.264 MP4 (WebCodecs). Retourne false si indisponible (repli MediaRecorder). */
+  async #encodeScreen(track: MediaStreamTrack) {
+    if (!webcodecsRecording()) return false;
+    const up = new Uploader(this.#take, "ecran.mp4");
+    try {
+      const w = await ScreenTrackWriter.create(track, (d, _pos) => up.push(new Blob([d.slice()])));
+      if (!w) return false;
+      this.#writers.push({ key: "ecran", file: "ecran.mp4", w, mime: `video/mp4;codecs=${w.codec}`, width: w.width, height: w.height });
+      this.#ups.push(up);
+      return true;
+    } catch (e) { log("error", `Encodeur écran indisponible : ${(e as Error).message}`); return false; }
+  }
+  /** Micro en AAC MP4 (WebCodecs). */
+  async #encodeMic(track: MediaStreamTrack) {
+    if (!webcodecsRecording()) return false;
+    const up = new Uploader(this.#take, "micro.mp4");
+    try {
+      const w = await MicTrackWriter.create(track, (d, _pos) => up.push(new Blob([d.slice()])));
+      if (!w) return false;
+      this.#writers.push({ key: "micro", file: "micro.mp4", w, mime: `audio/mp4;codecs=${w.codec}` });
+      this.#ups.push(up);
+      return true;
+    } catch (e) { log("error", `Encodeur micro indisponible : ${(e as Error).message}`); return false; }
   }
 
   #record(stream: MediaStream, key: string, kind: "video" | "audio", bps: number) {
@@ -192,6 +224,11 @@ class StudioRecorder {
     }
     const stopped = this.#recs.map((r) => new Promise<void>((res) => { r.onstop = () => res(); try { r.stop(); } catch { res(); } }));
     await Promise.all(stopped);
+    await Promise.all(this.#writers.map(async (x) => {
+      await x.w.finish();
+      if (x.w.startedAt) this.#meta!.tracks[x.key] = { file: x.file, startedAt: x.w.startedAt, mime: x.mime, width: x.width, height: x.height };
+    }));
+    this.#writers = [];
     await Promise.all(this.#ups.map((u) => u.idle));
     if (this.#phoneAudio) { await Promise.race([this.#phoneAudio, new Promise((r) => setTimeout(r, 15000))]); this.#phoneAudio = null; }
     this.#meta.duration = duration;

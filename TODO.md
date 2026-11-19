@@ -152,6 +152,17 @@
 - [x] Caméra virtuelle alimentée par l'iPhone `[Phase 3]`
 - [x] Export MP4 final (moteur WebCodecs intégré, sans FFmpeg) `[Phase 7]`
 
+### 1.9 Retours de revues n°6 et n°7 (19 nov. 2026) — vitesse, logo, mises à jour
+- [x] Optimisation : décodage iPhone seulement quand une image est affichée, vignettes fixes (thumb.jpg), vidéos libérées en quittant un écran, capture d'écran arrêtée hors Studio
+- [x] Tête de lecture fluide (une seule recherche à la fois), scènes glissables à la souris et renommables
+- [x] Style des cadres Plat / Ombre / **Relief** (dégradé léger + ombre douce, façon Apple), logo incrusté
+- [x] **Logo déplaçable librement** à la souris (aimanté aux marges et au centre), molette = taille, réglable aussi dans l'éditeur
+- [x] **Montage rapide** : l'écran était un WebM VP9 sans durée ni index (WebView2 ne sait pas faire de MP4 avec MediaRecorder) → écran en **H.264 matériel (Quick Sync) MP4, 1 image clé / s**, micro en AAC MP4. Recherche dans la vidéo : ~30 ms au lieu de ~350 ms. Anciennes prises réparées (index ajouté, sans ré-encodage)
+- [x] Plus de bandes noires autour de l'écran (cadre ajusté à la forme de l'écran, Bulle et Écran seul)
+- [x] Le montage (titre, coupes, zooms, début/fin, logo) est enregistré tout seul dans take.json
+- [x] **Mises à jour** : bandeau « Connector x.y est disponible → Mettre à jour » (vérifié au démarrage et toutes les 30 min, Préférences → Mises à jour) ; `npm run publier` dépose la version dans `Installeur/` ; installeur passif qui relance l'app ; DLL caméra écartée si elle est encore chargée
+- [ ] Signature du code (reportée)
+
 ⛳ **Validation :** tu testes l'app simulée, tu fais tes retours, on corrige jusqu'à ton feu vert.
 
 ---

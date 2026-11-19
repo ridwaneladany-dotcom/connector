@@ -21,3 +21,6 @@ recordings/
 Thumbs.db
 .vscode/
 .idea/
+
+# versions publiées (installeurs)
+Installeur/*.exe

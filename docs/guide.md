@@ -2,11 +2,17 @@
 
 ## Installer
 
-1. Lance l'installeur `Connector_0.1.0_x64-setup.exe` (dossier `app/src-tauri/target/release/bundle/nsis/`).
+1. Ouvre le dossier **`Installeur`** à la racine du projet et double-clique sur `Connector_…_setup.exe` (le plus récent). Il s'installe par-dessus l'ancienne version : tes prises et réglages sont gardés.
 2. Au premier lancement, Windows demande d'**autoriser Connector sur le réseau** : coche **réseaux publics ET privés**, puis *Autoriser*. Sans ça, l'iPhone ne peut pas joindre le PC (ton Wi-Fi est déclaré « Public » dans Windows).
 3. Connector démarre réduit dans la barre des tâches (icône « La Bulle »). Clic gauche = petit panneau, clic droit = menu.
 
 Plus besoin de lancer quoi que ce soit d'autre : le serveur de l'iPhone est intégré à l'app.
+
+## Mises à jour
+
+Une fois la version 0.2 installée, tu n'as plus à chercher d'installeur : quand une nouvelle version est déposée dans `Installeur/`, un **bandeau bleu « Connector x.y est disponible »** apparaît en haut de l'app (vérifié au démarrage puis toutes les 30 min, ou Préférences → Mises à jour → *Rechercher*). **Mettre à jour** → Windows demande l'autorisation → l'installation se fait seule et Connector se relance.
+
+Côté développement : `npm run publier -- "Ce qui change"` (dans `app/`) construit la version suivante et la dépose dans `Installeur/`.
 
 ## Relier l'iPhone
 
@@ -25,9 +31,11 @@ Plus besoin de lancer quoi que ce soit d'autre : le serveur de l'iPhone est int�
 | Zoom à la souris | **Ctrl + W** (partout pendant la prise) — ou ajoute les zooms au montage |
 | Prompteur | Pendant la prise → Prompteur : fenêtre à part, toujours devant, invisible dans la vidéo |
 | Micro de l'iPhone | Sources → Micro → iPhone 13 (quand l'iPhone est connecté) |
-| Réordonner les scènes | Glisse-dépose dans la barre des scènes |
+| Réordonner les scènes | Clic maintenu sur une scène, puis glisse-la à sa nouvelle place |
+| Renommer une scène | Double-clic, ou le petit crayon au survol |
+| Logo | Fond et cadres → Logo → *Importer…* ; **glisse-le dans l'aperçu** où tu veux, **molette** dessus = taille |
 
-Les prises sont enregistrées dans **Vidéos\Connector** (modifiable dans Préférences) (une prise = un dossier : `camera.mp4`, `ecran.mp4`, `micro.webm`, `take.json`).
+Les prises sont enregistrées dans **Vidéos\Connector** (modifiable dans Préférences) (une prise = un dossier : `camera.mp4`, `ecran.mp4`, `micro.mp4`, `take.json`, `thumb.jpg`). Le montage (coupes, zooms, logo, titre) est enregistré automatiquement dans `take.json`.
 
 ## Webcam
 

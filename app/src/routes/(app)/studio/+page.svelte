@@ -133,6 +133,7 @@
             editable live output={false} centerStage={framing.studio} screenStream={recorder.screen}
             lut={luts.get(luts.studio.id)} lutIntensity={luts.studio.intensity} overlay={studio.overlay}
             onmovecam={(p) => (studio.settings.camPos = p)}
+            onlogo={(c) => { if (c.pos) studio.overlay.pos = c.pos; if (c.size) studio.overlay.size = c.size; studio.saveOverlay(); }}
             onswap={() => (studio.settings.swap = !studio.settings.swap)}
             oncontextmenu={(e, x, y) => { if (e.ctrlKey) studio.triggerZoom(x, y); }}
             onmousemove={(x, y) => { cursor = { x, y }; studio.followCursor(x, y); }} />
@@ -228,7 +229,7 @@
           <input bind:this={logoInput} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onchange={pickLogo} />
         </Row>
         {#if studio.overlay.src}
-          <Row label="Position"><Segmented size="sm" value={studio.overlay.corner} onchange={(v) => { studio.overlay.corner = v; studio.saveOverlay(); }} options={[{ value: "tl", label: "↖" }, { value: "tr", label: "↗" }, { value: "bl", label: "↙" }, { value: "br", label: "↘" }]} /></Row>
+          <Row label="Position" hint={studio.overlay.pos ? "Libre : glisse le logo dans l'aperçu" : "Ou glisse-le dans l'aperçu"}><Segmented size="sm" value={(studio.overlay.pos ? "" : studio.overlay.corner) as typeof studio.overlay.corner} onchange={(v) => { studio.overlay.corner = v; studio.overlay.pos = null; studio.saveOverlay(); }} options={[{ value: "tl", label: "↖" }, { value: "tr", label: "↗" }, { value: "bl", label: "↙" }, { value: "br", label: "↘" }]} /></Row>
           <Row label="Taille"><div style="width:110px"><Slider bind:value={studio.overlay.size} min={0.04} max={0.3} step={0.005} label="Taille du logo" oninput={() => studio.saveOverlay()} /></div></Row>
           <Row label="Opacité"><div style="width:110px"><Slider bind:value={studio.overlay.opacity} min={0.2} max={1} step={0.02} label="Opacité du logo" oninput={() => studio.saveOverlay()} /></div></Row>
           <Row label="Retirer le logo"><Button size="sm" variant="danger" onclick={() => { studio.overlay.src = null; studio.saveOverlay(); }}>Retirer</Button></Row>

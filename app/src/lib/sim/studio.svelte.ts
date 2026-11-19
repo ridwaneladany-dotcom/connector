@@ -46,7 +46,10 @@ class Studio {
 
   /** Logo incrusté sur toute la vidéo (toutes les scènes), mémorisé. */
   overlay = $state<Overlay>((() => { try { return { ...defaultOverlay, ...JSON.parse(localStorage.getItem("connector.overlay") || "{}") }; } catch { return { ...defaultOverlay }; } })());
-  saveOverlay() { try { localStorage.setItem("connector.overlay", JSON.stringify(this.overlay)); } catch {} }
+  saveOverlay() {
+    try { localStorage.setItem("connector.overlay", JSON.stringify(this.overlay)); } catch {}
+    if (this.rec !== "idle") recorder.setOverlay($state.snapshot(this.overlay)); // logo déplacé pendant la prise
+  }
 
   // Prompteur (F4b)
   prompter = $state({ enabled: false, text: SAMPLE_SCRIPT, speed: 1, size: 30, mirror: false, running: false, position: 0 });

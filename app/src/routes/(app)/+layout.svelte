@@ -2,6 +2,10 @@
   import { page } from "$app/state";
   import Titlebar from "$lib/shell/Titlebar.svelte";
   import Sidebar from "$lib/shell/Sidebar.svelte";
+  import UpdateBanner from "$lib/shell/UpdateBanner.svelte";
+  import { updates } from "$lib/update.svelte";
+  import { onMount } from "svelte";
+  onMount(() => updates.watch());
   let { children } = $props();
 
   const titles: Record<string, string> = {
@@ -13,6 +17,7 @@
 
 <div class="window">
   <Titlebar {subtitle} />
+  <UpdateBanner />
   <div class="body">
     <Sidebar />
     <main>{@render children()}</main>

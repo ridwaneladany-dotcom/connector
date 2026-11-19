@@ -25,11 +25,15 @@ export interface LayoutSettings {
 }
 
 export type FrameStyle = "plat" | "ombre" | "relief";
-export interface Overlay { src: string | null; corner: Corner; size: number; opacity: number; margin: number }
+export interface Overlay { src: string | null; corner: Corner; size: number; opacity: number; margin: number; pos?: { x: number; y: number } | null /* centre du logo (0..1), placé à la souris ; null = coin */ }
 export const defaultOverlay: Overlay = { src: null, corner: "tr", size: 0.1, opacity: 0.92, margin: 0.035 };
 /** Position du logo (coordonnées normalisées), largeur = size × largeur du cadre ; hauteur selon l'image. */
 export function overlayRect(o: Overlay, ratio: number, imgRatio: number): Rect {
   const w = o.size, h = (o.size / imgRatio) * ratio, mx = o.margin / ratio, my = o.margin;
+  if (o.pos) {
+    const clamp = (v: number, d: number) => Math.min(1 - d, Math.max(0, v));
+    return { x: clamp(o.pos.x - w / 2, w), y: clamp(o.pos.y - h / 2, h), w, h, visible: !!o.src };
+  }
   return { x: o.corner.endsWith("l") ? mx : 1 - mx - w, y: o.corner.startsWith("t") ? my : 1 - my - h, w, h, visible: !!o.src };
 }
 export interface Frame { screen: Rect; cam: Rect; camRound: boolean }
@@ -57,8 +61,11 @@ export const LAYOUTS: { id: LayoutId; name: string; hint: string; key: string }[
 const hidden: Rect = { x: 0.5, y: 0.5, w: 0, h: 0, visible: false };
 const full = (m = 0): Rect => ({ x: m, y: m, w: 1 - 2 * m, h: 1 - 2 * m, visible: true });
 
-export function computeFrame(layout: LayoutId, format: Format, s: LayoutSettings = defaultSettings): Frame {
+export function computeFrame(layout: LayoutId, format: Format, s: LayoutSettings = defaultSettings, screenAspect = 16 / 9): Frame {
   const f = baseFrame(layout, format, s);
+  // Le cadre de l'écran épouse la forme exacte de l'écran capturé : plus de fines bandes noires
+  // sur les côtés (le fond apparaît à la place). Pour « Bulle » et « Écran seul » uniquement.
+  if ((layout === "bulle" || layout === "ecran-seul") && f.screen.visible) f.screen = fitAspect(f.screen, FORMATS.find((x) => x.id === format)!.ratio, screenAspect);
   // position libre de la bulle (glisser-déposer dans l'aperçu)
   if (layout === "bulle" && s.camPos && f.cam.visible) {
     f.cam = { ...f.cam, x: clamp(s.camPos.x - f.cam.w / 2, 0, 1 - f.cam.w), y: clamp(s.camPos.y - f.cam.h / 2, 0, 1 - f.cam.h) };
@@ -70,6 +77,14 @@ export function computeFrame(layout: LayoutId, format: Format, s: LayoutSettings
 }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+
+/** Réduit un cadre (coordonnées normalisées d'une sortie de rapport `ratio`) au rapport `aspect`, centré. */
+export function fitAspect(r: Rect, ratio: number, aspect: number): Rect {
+  const boxAspect = (r.w * ratio) / r.h;
+  if (Math.abs(boxAspect - aspect) < 1e-3) return r;
+  if (boxAspect > aspect) { const w = (r.h * aspect) / ratio; return { ...r, x: r.x + (r.w - w) / 2, w }; }
+  const h = (r.w * ratio) / aspect; return { ...r, y: r.y + (r.h - h) / 2, h };
+}
 
 function baseFrame(layout: LayoutId, format: Format, s: LayoutSettings): Frame {
   const ratio = FORMATS.find((f) => f.id === format)!.ratio; // largeur / hauteur

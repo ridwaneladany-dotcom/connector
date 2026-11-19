@@ -23,6 +23,7 @@
   import { renderQueue } from "$lib/sim/render.svelte";
   import { toasts } from "$lib/sim/toast.svelte";
   import { timecode, duration, size } from "$lib/format";
+  import { revealFile } from "$lib/platform";
 
   const take = $derived(library.get(page.params.id ?? ""));
   onMount(() => { if (!library.get(page.params.id ?? "")) library.loadReal(); });
@@ -40,6 +41,20 @@
   $effect(() => {
     if (take && take.id !== lastId) { lastId = take.id; format = take.format; exportFormats = [take.format]; t = take.trimStart; selected = null; }
   });
+
+  // le montage est enregistré tout seul sur le disque (rien n'est perdu en fermant l'app)
+  let savedFor = "";
+  $effect(() => {
+    if (!take?.real) return;
+    JSON.stringify([take.title, take.trimStart, take.trimEnd, take.segments, take.zooms, take.overlay]); // dépendances suivies
+    if (savedFor !== take.id) { savedFor = take.id; return; } // pas d'écriture à l'ouverture
+    library.save(take);
+  });
+  function moveLogo(c: { pos?: { x: number; y: number }; size?: number }) {
+    if (!take?.overlay) return;
+    if (c.pos) take.overlay.pos = c.pos;
+    if (c.size) take.overlay.size = c.size;
+  }
 
   let raf = 0, last = 0;
   function loop(now: number) {
@@ -163,7 +178,7 @@
             <Composition {format} layout={segment?.layout ?? "bulle"} settings={segment?.settings ?? defaultSettings} zoom={zoom ? { active: true, x: zoom.x, y: zoom.y, factor: zoom.factor } : null}
               cameraSrc={take.media?.camera ?? null} screenSrc={take.media?.screen ?? null} time={t} {playing}
               offsets={{ camera: take.offsets?.camera ?? 0, screen: take.offsets?.screen ?? 0 }} cameraAudio={take.cameraAudio ?? false}
-              lut={luts.get(luts.studio.id)} lutIntensity={luts.studio.intensity} overlay={take.overlay ?? null} />
+              lut={luts.get(luts.studio.id)} lutIntensity={luts.studio.intensity} overlay={take.overlay ?? null} onlogo={take.overlay?.src ? moveLogo : undefined} />
             {#if take.media?.mic}<div hidden><SyncedVideo src={take.media.mic} time={t} {playing} offset={take.offsets?.mic ?? 0} muted={false} /></div>{/if}
           </div>
         </div>
@@ -226,6 +241,15 @@
 
         <div class="sep"></div>
 
+        {#if take.overlay?.src}
+          <Group title="Logo" footer="Glisse le logo dans l'aperçu pour le placer · molette : taille">
+            <Row label="Taille"><div style="width:110px"><Slider bind:value={take.overlay.size} min={0.03} max={0.4} step={0.005} label="Taille du logo" /></div></Row>
+            <Row label="Opacité"><div style="width:110px"><Slider bind:value={take.overlay.opacity} min={0.2} max={1} step={0.02} label="Opacité du logo" /></div></Row>
+            <Row label="Coin"><Segmented size="sm" value={(take.overlay.pos ? "" : take.overlay.corner) as typeof take.overlay.corner} onchange={(v) => { take.overlay!.corner = v; take.overlay!.pos = null; }} options={[{ value: "tl", label: "↖" }, { value: "tr", label: "↗" }, { value: "bl", label: "↙" }, { value: "br", label: "↘" }]} /></Row>
+          </Group>
+          <div class="sep"></div>
+        {/if}
+
         <div class="t-label">Rendu de la caméra</div>
         <div><Group><LutPicker target={luts.studio} /></Group></div>
         <div class="sep"></div>
@@ -248,7 +272,7 @@
         <Button variant="primary" size="lg" icon="render" full disabled={!exportFormats.length} onclick={startExport}>
           Exporter {exportFormats.length > 1 ? `${exportFormats.length} formats` : ""}
         </Button>
-        <Button variant="plain" size="sm" onclick={() => toasts.show("success", "Pistes brutes exportées", `${take.tracks.length} fichiers`)}>Exporter les pistes brutes</Button>
+        {#if take.real && library.folder}<Button variant="plain" size="sm" onclick={() => revealFile([library.folder, take.id, take.tracks[0]?.file ?? "take.json"].join("\\"))}>Afficher les pistes brutes dans le dossier</Button>{/if}
       </aside>
     </div>
   </div>

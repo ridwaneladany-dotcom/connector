@@ -16,6 +16,7 @@
   import { size } from "$lib/format";
   import { journal } from "$lib/log.svelte";
   import { onMount } from "svelte";
+  import { updates } from "$lib/update.svelte";
   import { chooseRecordingsDir, setAutostart, isAutostart } from "$lib/system.svelte";
   onMount(async () => { await library.refreshDisk(); const a = await isAutostart(); if (a !== null) prefs.launchAtStartup = a; });
   async function changeFolder() {
@@ -73,6 +74,17 @@
       <Group title="Apparence">
         <Row label="Thème" hint="« Système » suit le mode clair ou sombre de Windows">
           <Segmented value={prefs.theme} onchange={(v: Theme) => prefs.setTheme(v)} options={[{ value: "system", label: "Système" }, { value: "light", label: "Clair" }, { value: "dark", label: "Sombre" }]} />
+        </Row>
+      </Group>
+
+      <Group title="Mises à jour" footer={updates.folder ? `Nouvelles versions cherchées dans ${updates.folder}` : undefined}>
+        <Row label="Version installée" hint={updates.available ? `Version ${updates.available} disponible` : "À jour"}><span class="muted mono">{updates.current || "—"}</span></Row>
+        <Row label={updates.available ? `Installer la version ${updates.available}` : "Rechercher une mise à jour"}>
+          {#if updates.available}
+            <Button size="sm" variant="primary" disabled={updates.installing} onclick={() => updates.install().catch((e) => toasts.show("warning", "Mise à jour non lancée", String(e)))}>Mettre à jour</Button>
+          {:else}
+            <Button size="sm" disabled={updates.checking} onclick={async () => { const i = await updates.check(); if (i && !i.available) toasts.show("success", "Connector est à jour", `Version ${i.current}`); }}>Rechercher</Button>
+          {/if}
         </Row>
       </Group>
 

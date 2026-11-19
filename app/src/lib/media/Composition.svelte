@@ -11,13 +11,15 @@
     format = "16:9", layout = "bulle", settings = defaultSettings, zoom = null, cursor = null, still = false,
     editable = false, output = true, centerStage = false, live = false,
     screenStream = null, screenSrc = null, cameraSrc = null, time = 0, playing = false, offsets = { camera: 0, screen: 0 }, cameraAudio = false, lut = null, lutIntensity = 1, overlay = null,
-    oncontextmenu, onmousemove, onmovecam, onswap,
+    oncontextmenu, onmousemove, onmovecam, onswap, onlogo,
   }: {
     format?: Format; layout?: LayoutId; settings?: LayoutSettings; zoom?: { active: boolean; x: number; y: number; factor: number } | null;
     cursor?: { x: number; y: number } | null; still?: boolean; editable?: boolean; output?: boolean; centerStage?: boolean; live?: boolean;
     screenStream?: MediaStream | null; screenSrc?: string | null; cameraSrc?: string | null; time?: number; playing?: boolean; offsets?: { camera: number; screen: number }; cameraAudio?: boolean; lut?: Lut | null; lutIntensity?: number; overlay?: Overlay | null;
     oncontextmenu?: (e: MouseEvent, x: number, y: number) => void; onmousemove?: (x: number, y: number) => void;
     onmovecam?: (pos: { x: number; y: number }) => void; onswap?: () => void;
+    /** Logo modifiable à la souris : glisser = position libre, molette = taille. */
+    onlogo?: (change: { pos?: { x: number; y: number }; size?: number }) => void;
   } = $props();
 
   const frame = $derived(computeFrame(layout, format, settings));
@@ -28,6 +30,7 @@
   let ghost = $state<{ x: number; y: number } | null>(null);
   const style = $derived(settings.frameStyle ?? (settings.shadow ? "ombre" : "plat"));
   let logoRatio = $state(1);
+  let brokenLogo = $state<string | null>(null); // image du logo introuvable : on n'affiche rien plutôt qu'une icône cassée
   const logo = $derived(overlay?.src ? overlayRect(overlay, ratio, logoRatio) : null); // aperçu de la position pendant le glisser (autres mises en page)
 
   function rel(e: MouseEvent, el: HTMLElement) {
@@ -35,6 +38,32 @@
     return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
   }
   const pct = (v: number) => `${v * 100}%`;
+
+  // Glisser le logo : position libre, aimantée aux marges et au centre ; molette = taille
+  let logoDrag = $state(false);
+  function startLogoDrag(e: PointerEvent) {
+    if (!onlogo || !root || !logo || e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const r0 = logo, start = rel(e, root);
+    const offset = { x: start.x - (r0.x + r0.w / 2), y: start.y - (r0.y + r0.h / 2) };
+    const m = overlay?.margin ?? 0.035, mx = m / ratio;
+    const snap = (v: number, half: number, mm: number) => {
+      for (const t of [mm + half, 0.5, 1 - mm - half]) if (Math.abs(v - t) < 0.02) return t;
+      return v;
+    };
+    logoDrag = true;
+    const move = (ev: PointerEvent) => {
+      const p = rel(ev, root!);
+      onlogo?.({ pos: { x: snap(p.x - offset.x, r0.w / 2, mx), y: snap(p.y - offset.y, r0.h / 2, m) } });
+    };
+    const up = () => { logoDrag = false; window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  }
+  function logoWheel(e: WheelEvent) {
+    if (!onlogo || !overlay) return;
+    e.preventDefault();
+    onlogo({ size: Math.min(0.4, Math.max(0.03, overlay.size * (e.deltaY < 0 ? 1.06 : 1 / 1.06))) });
+  }
 
   // Glisser la caméra : position libre (bulle) avec aimantation, ou changement de côté (autres mises en page)
   function startDrag(e: PointerEvent) {
@@ -95,9 +124,13 @@
       <LiveCamera {output} {centerStage} {live} {lut} {lutIntensity} />
     {/if}
   </div>
-  {#if logo && overlay?.src}
-    <img class="logo" src={overlay.src} alt="" style="left:{pct(logo.x)};top:{pct(logo.y)};width:{pct(logo.w)};opacity:{overlay.opacity}"
-      onload={(e) => { const i = e.currentTarget as HTMLImageElement; if (i.naturalHeight) logoRatio = i.naturalWidth / i.naturalHeight; }} />
+  {#if logo && overlay?.src && brokenLogo !== overlay.src}
+    <img class="logo" class:movable={!!onlogo} class:moving={logoDrag} src={overlay.src} alt="" draggable="false"
+      title={onlogo ? "Glisse pour placer le logo · molette pour la taille" : undefined}
+      onpointerdown={startLogoDrag} onwheel={logoWheel}
+      style="left:{pct(logo.x)};top:{pct(logo.y)};width:{pct(logo.w)};opacity:{overlay.opacity}"
+      onload={(e) => { const i = e.currentTarget as HTMLImageElement; brokenLogo = null; if (i.naturalHeight) logoRatio = i.naturalWidth / i.naturalHeight; }}
+      onerror={() => (brokenLogo = overlay?.src ?? null)} />
   {/if}
   {#if ghost}
     <div class="ghost" style="left:{pct(ghost.x < 0.5 ? 0.02 : 0.5)};width:48%"></div>
@@ -121,7 +154,10 @@
   .relief::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 3;
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 42%);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
-  .logo { position: absolute; z-index: 4; height: auto; pointer-events: none; }
+  .logo { position: absolute; z-index: 4; height: auto; pointer-events: none; user-select: none; }
+  .logo.movable { pointer-events: auto; cursor: grab; outline: 1px dashed transparent; outline-offset: 4px; border-radius: 3px; transition: outline-color 0.15s; }
+  .logo.movable:hover, .logo.moving { outline-color: rgba(255, 255, 255, 0.7); }
+  .logo.moving { cursor: grabbing; }
   .grab { cursor: grab; }
   .dragging .grab { cursor: grabbing; }
   .ghost { position: absolute; top: 4%; height: 92%; z-index: 3; border: 2px dashed var(--blue); border-radius: 10px; background: rgba(0, 82, 255, 0.12); pointer-events: none; }
