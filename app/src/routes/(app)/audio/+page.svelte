@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import Page from "$lib/shell/Page.svelte";
   import Button from "$lib/ui/Button.svelte";
   import Toggle from "$lib/ui/Toggle.svelte";
@@ -8,46 +9,53 @@
   import Meter from "$lib/ui/Meter.svelte";
   import Pill from "$lib/ui/Pill.svelte";
   import Icon from "$lib/ui/Icon.svelte";
+  import EmptyState from "$lib/ui/EmptyState.svelte";
   import { audio } from "$lib/sim/audio.svelte";
 
-  const zoneText = $derived({ bas: "Trop bas : monte le gain ou rapproche le micro", ideal: "Niveau idéal", sature: "Ça sature : baisse le gain" }[audio.zone]);
+  onMount(() => { audio.acquire(); return () => audio.release(); });
+
+  const zoneText = $derived(!audio.active ? "Aucun son : micro coupé, débranché ou non autorisé" : { bas: "Trop bas : monte le gain ou rapproche le micro", ideal: "Niveau idéal", sature: "Ça sature : baisse le gain" }[audio.zone]);
   const icons = { pc: "display", usb: "mic", iphone: "phone" } as const;
 </script>
 
 <Page title="Audio">
-  {#snippet status()}<span class="muted small">Micro utilisé par le Studio · en appel, c'est le micro choisi dans ton logiciel d'appel</span>{/snippet}
+  {#snippet status()}<span class="muted small">Micro enregistré par le Studio · en appel, c'est le micro choisi dans ton logiciel d'appel</span>{/snippet}
 
   <div class="layout">
     <div class="col" style="gap:16px">
       <Group title="Source">
+        {#if audio.devices.length === 0}
+          <EmptyState icon="mic" title="Aucun micro détecté" text="Branche un micro ou autorise l'accès au micro." />
+        {/if}
         {#each audio.devices as d (d.id)}
-          <Row icon={icons[d.kind]} label={d.name} hint={d.detail} selected={audio.selected === d.id} onclick={() => (audio.selected = d.id)}>
-            {#if audio.selected === d.id}<Pill tone="blue">Actif</Pill>{/if}
+          <Row icon={icons[d.kind]} label={d.name} hint={d.detail} selected={audio.selected === d.id} disabled={d.disabled} onclick={() => audio.select(d.id)}>
+            {#if d.disabled}<Pill>Bientôt</Pill>
+            {:else if audio.selected === d.id}<Pill tone="blue">Actif</Pill>{/if}
             <span class="radio" class:on={audio.selected === d.id}></span>
           </Row>
         {/each}
       </Group>
+      {#if audio.error}<p class="err small"><Icon name="alert" size={13} /> {audio.error}</p>{/if}
 
       <div class="card level">
-        <div class="row"><b class="grow">Niveau d'entrée</b><span class="mono small muted">{audio.db} dB</span></div>
+        <div class="row"><b class="grow">Niveau d'entrée</b><span class="mono small muted">{audio.active ? `${audio.db} dB` : "—"}</span></div>
         <Meter level={audio.level} bars={40} big />
         <div class="zones t-caption"><span>Trop bas</span><span>Zone idéale</span><span>Sature</span></div>
-        <div class="hint" class:ok={audio.zone === "ideal"} class:bad={audio.zone !== "ideal"}>
-          <Icon name={audio.zone === "ideal" ? "check" : "info"} size={14} stroke={2} /> {zoneText}
+        <div class="hint" class:ok={audio.active && audio.zone === "ideal"} class:bad={!audio.active || audio.zone !== "ideal"}>
+          <Icon name={audio.active && audio.zone === "ideal" ? "check" : "info"} size={14} stroke={2} /> {zoneText}
         </div>
         <div class="row gain">
           <span style="width:64px">Gain</span>
-          <div class="grow"><Slider value={audio.current.gain} min={-12} max={24} step={1} label="Gain" oninput={(v) => audio.setGain(v)} /></div>
-          <span class="mono small" style="width:56px;text-align:right">{audio.current.gain > 0 ? "+" : ""}{audio.current.gain} dB</span>
+          <div class="grow"><Slider value={audio.gain} min={-12} max={24} step={1} label="Gain" oninput={(v) => audio.setGain(v)} /></div>
+          <span class="mono small" style="width:56px;text-align:right">{audio.gain > 0 ? "+" : ""}{audio.gain} dB</span>
         </div>
       </div>
     </div>
 
     <div class="col" style="gap:16px">
-      <Group title="Traitements" footer="Appliqués à l'enregistrement et au test.">
-        <Row label="Niveau automatique" hint="Remonte une voix trop faible, sans saturer"><Toggle bind:checked={audio.agc} label="Niveau automatique" /></Row>
-        <Row label="Réduction du bruit" hint="Ventilateur, clavier, bruit de fond"><Toggle bind:checked={audio.noise} label="Réduction du bruit" /></Row>
-        <Row label="Son du PC" hint="Ajoute le son de l'ordinateur en piste séparée"><Toggle bind:checked={audio.systemSound} label="Son du PC" /></Row>
+      <Group title="Traitements" footer="Appliqués à l'enregistrement du Studio et au test.">
+        <Row label="Niveau automatique" hint="Remonte une voix trop faible, sans saturer"><Toggle checked={audio.agc} label="Niveau automatique" onchange={(v) => audio.setAgc(v)} /></Row>
+        <Row label="Réduction du bruit" hint="Ventilateur, clavier, bruit de fond"><Toggle checked={audio.noise} label="Réduction du bruit" onchange={(v) => audio.setNoise(v)} /></Row>
       </Group>
 
       <div class="card test">
@@ -59,8 +67,8 @@
         {/if}
         <div class="row">
           {#if audio.testState === "idle"}
-            <Button variant="primary" icon="mic" onclick={() => audio.runTest()}>Tester : m'enregistrer 5 s</Button>
-            <Button icon="headphones" onclick={() => audio.replay()}>Réécouter</Button>
+            <Button variant="primary" icon="mic" disabled={!audio.active} onclick={() => audio.runTest()}>Tester : m'enregistrer 5 s</Button>
+            <Button icon="headphones" disabled={!audio.hasTest} onclick={() => audio.replay()}>Réécouter</Button>
           {:else}
             <Button onclick={() => audio.stopTest()}>Arrêter</Button>
           {/if}
@@ -75,6 +83,7 @@
   .radio { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line-strong); display: grid; place-items: center; flex: none; }
   .radio.on { border-color: var(--blue); background: var(--blue); }
   .radio.on::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #fff; }
+  .err { display: flex; align-items: center; gap: 6px; color: var(--rec); margin: -6px 4px 0; }
   .level { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
   .zones { display: flex; justify-content: space-between; }
   .hint { display: flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 8px 10px; border-radius: var(--r); }

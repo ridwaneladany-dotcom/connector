@@ -139,6 +139,7 @@ Chaque exigence a un identifiant repris dans `TODO.md`. Priorité : **P0** indis
 | F2.4 | Réglages : objectif **1× / 0,5× / avant**, résolution, recadrage / zoom numérique, rotation. | P0 |
 | F2.4b | **Miroir automatique** : l'aperçu dans Connector est en miroir quand la caméra avant est utilisée (comme un miroir), jamais pour la caméra arrière. L'image envoyée aux apps d'appel et enregistrée n'est **jamais** en miroir (texte lisible, gauche/droite réelles). L'image n'est **jamais déformée** : recadrage ou bandes, jamais d'étirement. | P0 |
 | F2.4c | **Aperçu réel** : l'écran Webcam affiche le flux vivant de l'iPhone (latence, i/s) pour vérifier d'un coup d'œil que tout marche. | P0 |
+| F2.11 | **LUT en direct** pour la webcam (même bibliothèque de LUT que le Studio), appliquée avant la caméra virtuelle. | P1 |
 | F2.10 | **Cadrage centré** (suivi du visage) : l'image est recadrée et suit le visage quand on bouge, avec un mouvement lissé, comme le « Cadre centré » d'Apple. Détection via l'API Windows `FaceDetector` sur les images décodées. Réglages : activé, intensité du zoom. Disponible en Webcam et en Studio. | P1 |
 | F2.5 | Réglages d'image transmis à l'iPhone quand Safari le permet : exposition, balance des blancs, verrouillage de la mise au point. | P2 |
 | F2.6 | L'app vit dans la **barre des tâches** (icône + menu : interrupteur Webcam, état iPhone, Ouvrir le Studio, Quitter). Fermer la fenêtre ne coupe pas la webcam. | P0 |
@@ -170,6 +171,8 @@ Chaque exigence a un identifiant repris dans `TODO.md`. Priorité : **P0** indis
 | F4.4 | Réglages de mise en page : taille, forme de la bulle (rond / carré arrondi), marges, ombre, contour. Modèles sauvegardables. | P1 |
 | F4.4b | **Placement libre** : la caméra (bulle) se déplace à la souris n'importe où sur l'aperçu, avec aimantation douce aux coins et aux bords. **Inverser** échange les côtés dans les mises en page à deux blocs (moi à gauche ou à droite). | P0 |
 | F4.4c | **Fond** : couleurs (noir, gris, blanc, bleu WANE) ou **image importée** (PNG/JPG), visible autour de l'écran grâce aux marges. | P0 |
+| F4.16 | ~~**Master iPhone**~~ (testé puis abandonné en revue n°4 : iPhone brûlant, envoi de 10 min, images noires — à reprendre avec le câble USB ou une app native). Remplacé par : **le PC écrit le flux H.264 de l'iPhone tel quel** (aucun ré-encodage, fichier prêt à l'arrêt) et l'iPhone monte son débit pendant la prise. Ancienne description : pendant une prise Studio, l'iPhone enregistre lui-même la caméra en **haute qualité** (1080p, ~40 Mb/s, orientation corrigée), sans la compression temps réel du direct. À l'arrêt, le fichier est envoyé au PC (Wi-Fi, ou câble). Le flux en direct ne sert qu'à l'aperçu ; le rendu final utilise le master. | P0 |
+| F4.17 | **LUT** : import de fichiers `.cube`, quelques préréglages, intensité réglable ; aperçu en direct. Studio : appliquée au rendu final (master). | P1 |
 | F4.13 | **Scènes** (façon OBS) : une scène = une mise en page + ses réglages (bulle, fond, inversion). Barre de scènes sous l'aperçu, bascule d'un clic ou par raccourci (Ctrl+Maj+1…9) pendant la prise, transition animée. Scènes renommables, ajout/suppression ; chaque bascule est notée dans la timeline. | P0 |
 | F4.5 | **Aperçu en direct** de la composition dans l'app, fluide (≥ 24 i/s) sans dégrader l'enregistrement. | P0 |
 | F4.6 | **Compte à rebours** (3 s), **pause / reprise**, arrêt, chrono, vumètre. | P0 |
@@ -274,6 +277,14 @@ Pas de chantier sécurité en v1, seulement le strict nécessaire pour ne pas ex
 - **Jeton d'appairage** dans le QR code ; un appareil sans jeton est refusé.
 - TLS obligatoire (imposé de toute façon par Safari pour la caméra).
 - Aucune donnée ne quitte le PC.
+
+## 9b. Qualité d'image — décisions (revue n°3, 19 nov. 2026)
+
+- **Mode « qualité maximale » en direct : abandonné.** Testé (capture 4K + encodage orienté qualité) : latence beaucoup trop forte. Le direct reste en mode équilibré, faible latence.
+- **Master iPhone (F4.16) abandonné après test réel** (revue n°4) : Safari ne tient pas un second encodage + l'envoi (chauffe, 10 min de finalisation, images noires). Le PC enregistre le flux reçu sans ré-encodage ; débit relevé pendant la prise. Piste suivante pour la qualité : câble USB (débit stable plus élevé) puis app iPhone native.
+- **Raccourcis du Studio (revue n°4)** : Ctrl+K = zoom à la position de la souris sur tout l'écran, Ctrl+1…9 = scènes, Ctrl+Maj+R = arrêt ; raccourcis système actifs uniquement pendant une prise.
+- **Vidéo « brute » / Log** (type Blackmagic Camera) : impossible depuis Safari (pas d'accès aux réglages de traitement d'image), et l'iPhone 13 ne gère pas Apple Log. Ce sera possible en partie avec une app iPhone native (F9.5 : moins d'accentuation et de réduction de bruit). En attendant : master à haut débit + LUT.
+- **Stabilisation et HDR** de l'appli Appareil photo : non disponibles via Safari.
 
 ## 10. Risques
 

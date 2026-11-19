@@ -17,6 +17,8 @@
   import { toasts } from "$lib/sim/toast.svelte";
   import { framing } from "$lib/sim/framing.svelte";
   import { liveFeed } from "$lib/live/feed.svelte";
+  import LutPicker from "$lib/lut/LutPicker.svelte";
+  import { luts } from "$lib/lut/lut.svelte";
 
   const live = $derived(phone.connected && webcam.enabled);
 </script>
@@ -29,7 +31,7 @@
   {/snippet}
   {#snippet actions()}
     <span class="muted small">Webcam</span>
-    <Toggle bind:checked={webcam.enabled} label="Activer la webcam" onchange={(v) => toasts.show("info", v ? "Webcam activée" : "Webcam coupée", v ? "Connector Camera diffuse l'image de l'iPhone." : "Les apps d'appel voient l'image d'attente.")} />
+    <Toggle checked={webcam.enabled} label="Activer la webcam" onchange={(v) => { webcam.setEnabled(v); toasts.show("info", v ? "Webcam activée" : "Webcam coupée", v ? "Connector Camera diffuse l'image de l'iPhone." : "Les apps d'appel voient l'image d'attente."); }} />
   {/snippet}
 
   {#if phone.status === "absent"}
@@ -42,7 +44,7 @@
     <div class="layout">
       <div class="col" style="gap:12px">
         <div class="preview">
-          <LiveCamera paused={!live} pausedLabel={!webcam.enabled ? "Webcam coupée" : ""} centerStage={framing.webcam} fit={webcam.portraitMode === "remplir" ? "cover" : "adapt"} />
+          <LiveCamera lut={luts.get(luts.webcam.id)} lutIntensity={luts.webcam.intensity} paused={!live} pausedLabel={!webcam.enabled ? "Webcam coupée" : ""} centerStage={framing.webcam} fit={webcam.portraitMode === "remplir" ? "cover" : "adapt"} />
           <div class="overlay">
             <span>Connector Camera</span>
             <span class:real={phone.real}>{phone.real ? (liveFeed.live ? "● iPhone en direct" : "Relais prêt") : "Simulation"}</span>
@@ -55,8 +57,8 @@
               <span>Les apps d'appel voient l'image d'attente en attendant.</span>
             </div>
           {/if}
-          {#if live && webcam.apps.length}
-            <div class="using"><Icon name="cam" size={13} /> Utilisée par {webcam.apps.join(", ")}</div>
+          {#if webcam.status.in_use}
+            <div class="using"><Icon name="cam" size={13} /> Utilisée par une app d'appel{webcam.status.frames ? ` · ${webcam.status.decode_ms.toFixed(0)} ms/image` : ""}</div>
           {/if}
         </div>
 
@@ -78,16 +80,16 @@
           </div>
         {/if}
 
-        <p class="muted small help">Dans Meet, Teams ou Zoom, choisis <b>Connector Camera</b> comme caméra. Le son reste celui de ton PC.</p>
+        {#if webcam.status.camera_error}
+          <div class="banner"><Icon name="alert" size={18} /><div class="grow"><b>Caméra virtuelle indisponible</b><div class="muted small">{webcam.status.camera_error}</div></div></div>
+        {/if}
+        <p class="muted small help">Dans Meet, Teams ou Zoom, choisis <b>Connector Camera</b> comme caméra. Le son reste celui de ton PC. L'image part même quand la fenêtre de Connector est fermée.</p>
       </div>
 
       <div class="col" style="gap:16px">
         <Group title="Image">
           <Row label="Caméra">
             <Segmented value={phone.facing} onchange={(v) => phone.setFacing(v)} options={[{ value: "back", label: "Arrière" }, { value: "front", label: "Avant" }]} />
-          </Row>
-          <Row label="Qualité" hint={liveFeed.qmode === "max" ? "Capture 4K affinée, idéale pour enregistrer (+ quelques ms)" : "Faible latence, idéale pour les appels"}>
-            <Segmented value={liveFeed.qmode} onchange={(v) => { liveFeed.qmode = v; liveFeed.setQuality(v); }} options={[{ value: "equilibre", label: "Équilibrée" }, { value: "max", label: "Maximale" }]} />
           </Row>
           <Row label="Résolution">
             <Segmented bind:value={phone.resolution} options={[{ value: "720p", label: "720p" }, { value: "1080p", label: "1080p" }]} />
@@ -97,13 +99,12 @@
           </Row>
         </Group>
 
-        <Group title="Cadrage centré" footer="L'image suit ton visage quand tu bouges, comme le Cadre centré d'Apple.">
-          <Row label="Suivre mon visage"><Toggle bind:checked={framing.webcam} label="Cadrage centré" /></Row>
-          {#if framing.webcam}
-            <Row label="Intensité" hint={framing.zoom < 1.25 ? "Léger" : framing.zoom < 1.45 ? "Normal" : "Serré"}>
-              <div style="width:120px"><Slider bind:value={framing.zoom} min={1.15} max={1.6} step={0.05} label="Intensité du cadrage" /></div>
-            </Row>
-          {/if}
+        <Group title="Rendu" footer={phone.real ? "Appliquée à l'image envoyée aux apps d'appel." : "La LUT s'applique au vrai flux de l'iPhone (pas à la simulation)."}>
+          <LutPicker target={luts.webcam} />
+        </Group>
+
+        <Group title="Cadrage centré" footer="L'image suivra ton visage quand tu bouges, comme le Cadre centré d'Apple. Arrive avec la logique caméra (Phase 3).">
+          <Row label="Suivre mon visage"><Pill>Bientôt</Pill></Row>
         </Group>
 
         <Group title="Démarrage">

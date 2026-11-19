@@ -11,9 +11,11 @@
   import { phone } from "$lib/sim/phone.svelte";
   import { framing } from "$lib/sim/framing.svelte";
   import CameraFeed from "./CameraFeed.svelte";
+  import LutLayer from "$lib/lut/LutLayer.svelte";
+  import type { Lut } from "$lib/lut/lut.svelte";
 
-  let { fit = "cover", output = false, zoom = 1, paused = false, centerStage = false, live: allowLive = true, pausedLabel = "" }: {
-    fit?: "adapt" | "cover" | "contain"; output?: boolean; zoom?: number; paused?: boolean; centerStage?: boolean; live?: boolean; pausedLabel?: string;
+  let { fit = "cover", output = false, zoom = 1, paused = false, centerStage = false, live: allowLive = true, pausedLabel = "", lut = null, lutIntensity = 1 }: {
+    fit?: "adapt" | "cover" | "contain"; output?: boolean; zoom?: number; paused?: boolean; centerStage?: boolean; live?: boolean; pausedLabel?: string; lut?: Lut | null; lutIntensity?: number;
   } = $props();
 
   let canvas: HTMLCanvasElement | undefined = $state();
@@ -31,7 +33,8 @@
 <div class="cam" style="--z:{z}; --m:{mirror ? -1 : 1}">
   {#if useLive}
     {#if fit === "adapt"}<canvas bind:this={bg} class="bg" aria-hidden="true"></canvas>{/if}
-    <canvas bind:this={canvas} class="fg" style="object-fit:{fit === 'cover' ? 'cover' : 'contain'}" class:paused></canvas>
+    <canvas bind:this={canvas} class="fg" style="object-fit:{fit === 'cover' ? 'cover' : 'contain'}; visibility:{lut ? 'hidden' : 'visible'}" class:paused></canvas>
+    {#if lut}<LutLayer source={canvas ?? null} {lut} intensity={lutIntensity} fit={fit === "cover" ? "cover" : "contain"} />{/if}
   {:else}
     <!-- simulation : avec le cadrage centré, la personne reste au centre et c'est le décor qui défile -->
     <CameraFeed {paused} drift={centerStage ? 0 : framing.offset} pan={centerStage ? -framing.offset : 0} />

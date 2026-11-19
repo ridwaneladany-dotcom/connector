@@ -57,6 +57,13 @@ class LiveFeed {
   setQuality(q: "equilibre" | "max") { this.#send({ t: "quality", v: q }); }
 
   #send(m: object) { if (this.#ws?.readyState === 1) this.#ws.send(JSON.stringify(m)); }
+  send(m: object) { this.#send(m); }
+  #listeners = new Set<(m: any) => void>();
+  #packetListeners = new Set<(p: { key: boolean; cap: number; data: Uint8Array }) => void>();
+  /** Paquets H.264 bruts reçus (Annex B), pour l'enregistrement sans ré-encodage. */
+  onPacket(fn: (p: { key: boolean; cap: number; data: Uint8Array }) => void) { this.#packetListeners.add(fn); return () => this.#packetListeners.delete(fn); }
+  /** Messages texte venant de l'iPhone (ex. rec-started, rec-progress, rec-done). */
+  on(fn: (m: any) => void) { this.#listeners.add(fn); return () => this.#listeners.delete(fn); }
 
   #connect() {
     this.relay = "connecting";
@@ -70,6 +77,7 @@ class LiveFeed {
 
   #onText(text: string) {
     const m = JSON.parse(text);
+    for (const fn of this.#listeners) fn(m);
     if (m.t === "phone") { this.phone = m.connected; if (!m.connected) this.receiving = false; }
     if (m.t === "config") {
       this.phone = true;
@@ -105,6 +113,7 @@ class LiveFeed {
     const dv = new DataView(buf);
     const key = dv.getUint8(1) === 1, cap = dv.getFloat64(2), ts = dv.getFloat64(10);
     this.#bytes += buf.byteLength;
+    if (this.#packetListeners.size) { const data = new Uint8Array(buf, 18); for (const fn of this.#packetListeners) fn({ key, cap, data }); }
     if (!this.#decoder || this.#decoder.state !== "configured") return;
     if (this.#waitingKey && !key) return;
     this.#waitingKey = false;

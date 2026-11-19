@@ -15,7 +15,10 @@ const video = $("v"), st = $("st"), statsEl = $("stats"), errEl = $("err"), go =
 let ws, stream, encoder, running = false, clockOffset = 0, bestRtt = Infinity, failures = 0;
 let forceKey = true, frameCount = 0, sentBytes = 0, dropped = 0, lastStats = performance.now(), wakeLock = null;
 let facing = "back", res = 1080, zoom = 1;
-let qmode = localStorage.getItem("connector.qmode") || "equilibre"; // "equilibre" (appels) | "max" (Studio)
+// Le mode « max » en direct a été testé puis écarté (latence trop forte) : la qualité maximale passe
+// par l'enregistrement « master » sur l'iPhone (Studio). Le direct reste en mode équilibré.
+let qmode = "equilibre";
+try { localStorage.removeItem("connector.qmode"); } catch {}
 let device = { label: "", native: false, min: 1, max: 1, base: 1, multi: false };
 let camList = ""; // base : facteur réel quand zoom matériel = 1 (0,5 pour Dual Wide)
 let encConfig = null, reconfiguring = false;
@@ -29,6 +32,7 @@ function connect() {
   ws.binaryType = "arraybuffer";
   ws.onopen = () => { failures = 0; showError(""); setStatus(running ? "En direct" : "Connecté", running ? "live" : "ok"); syncClock(); if (running) sendConfig(); };
   ws.onclose = () => {
+    if (disconnected) return;
     failures++;
     setStatus(failures > 3 ? "PC introuvable" : "Reconnexion…");
     if (failures === 4) showError("Connector ne répond pas. Vérifie que l'iPhone est sur le même Wi-Fi que le PC et que Connector est ouvert.");
@@ -43,6 +47,8 @@ function connect() {
     else if (msg.t === "zoom") setZoom(+msg.v);
     else if (msg.t === "facing") setFacing(msg.v);
     else if (msg.t === "quality") setQuality(msg.v);
+    else if (msg.t === "rec-start") setBoost(true);   // le PC enregistre le flux : on monte le débit pendant la prise
+    else if (msg.t === "rec-stop") setBoost(false);
     else if (msg.t === "lens") { // compatibilité : wide / ultra / front
       if (msg.v === "front") setFacing("front"); else { if (facing !== "back") setFacing("back"); setZoom(msg.v === "ultra" ? 0.5 : 1); }
     }
@@ -54,7 +60,8 @@ function syncClock() {
   const tick = () => { if (ws.readyState !== 1) return; ws.send(JSON.stringify({ t: "ping", c: performance.now() })); if (++n < 20) setTimeout(tick, 100); };
   tick();
   clearInterval(syncTimer);
-  syncTimer = setInterval(() => { if (ws.readyState === 1) { bestRtt += 5; ws.send(JSON.stringify({ t: "ping", c: performance.now() })); } }, 2000);
+  clearInterval(syncTimer);
+  syncTimer = setInterval(() => { if (ws.readyState === 1 && running) { bestRtt += 5; ws.send(JSON.stringify({ t: "ping", c: performance.now() })); } }, 2000);
 }
 const serverTime = (perfMs) => perfMs + clockOffset;
 
@@ -143,10 +150,17 @@ async function setFacing(f) {
 // Safari dépasse la consigne d'environ ×1,8 : 6 Mb/s demandés ≈ 10–11 Mb/s réels en 1080p.
 // `quality` (0,35 → 1) baisse automatiquement quand le Wi-Fi sature, puis remonte.
 let quality = 1, dropsThisSecond = 0, calmSeconds = 0;
+let boost = 1;
+function setBoost(on) {
+  const b = on ? 1.6 : 1;
+  if (b === boost) return;
+  boost = b;
+  if (running && encConfig) configureFor(encConfig.width, encConfig.height);
+}
 function bitrateFor(w, h) {
   const px = w * h;
   const base = px >= 1920 * 1080 ? (qmode === "max" ? 14_000_000 : 9_000_000) : px >= 1280 * 720 ? 5_000_000 : 2_500_000;
-  return Math.round(base * quality);
+  return Math.round(base * quality * boost);
 }
 setInterval(() => {
   if (!running || !encConfig) return;
@@ -315,12 +329,72 @@ function startLoop() {
   }
 }
 
+
+// ---------- master du Studio (PRD F4.16) ----------
+// Pendant une prise, l'iPhone enregistre lui-même l'image (déjà redressée) en haute qualité, sans contrainte
+// de temps réel, et l'envoie au PC par morceaux d'une seconde. Le flux en direct ne sert qu'à l'aperçu.
+let master = null; // { take, rec, queue, seq, sent, uploading, done, audio }
+function masterMime() {
+  for (const m of ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1", "video/mp4"])
+    if (window.MediaRecorder?.isTypeSupported?.(m)) return m;
+  return "";
+}
+async function startMaster(msg) {
+  if (master || !running || !upCanvas) return wsSend({ t: "rec-error", take: msg.take, error: running ? "image pas prête" : "caméra arrêtée" });
+  try {
+    const stream = upCanvas.captureStream(30);
+    let audio = null;
+    if (msg.audio) {
+      audio = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      audio.getAudioTracks().forEach((t) => stream.addTrack(t));
+    }
+    const mimeType = masterMime();
+    const rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 30_000_000, audioBitsPerSecond: 192_000 });
+    master = { take: msg.take, rec, queue: [], seq: 0, sent: 0, uploading: false, done: false, audio };
+    rec.ondataavailable = (e) => { if (e.data?.size) { master.queue.push(e.data); pumpUpload(); } };
+    rec.onstart = () => wsSend({ t: "rec-started", take: msg.take, startedAt: serverTime(performance.now()), mimeType, width: upCanvas.width, height: upCanvas.height });
+    rec.onstop = () => { master.done = true; pumpUpload(); };
+    rec.start(1000);
+    setStatus("● Enregistrement", "live");
+  } catch (e) {
+    master = null;
+    wsSend({ t: "rec-error", take: msg.take, error: e.message || String(e) });
+  }
+}
+function stopMaster(take) {
+  if (!master || master.take !== take) return;
+  try { master.rec.stop(); } catch {}
+  master.audio?.getTracks().forEach((t) => t.stop());
+}
+async function pumpUpload() {
+  const m = master;
+  if (!m || m.uploading) return;
+  m.uploading = true;
+  while (m.queue.length) {
+    const blob = m.queue[0];
+    try {
+      const r = await fetch(`/api/upload?take=${encodeURIComponent(m.take)}&file=camera.mp4&seq=${m.seq}`, { method: "POST", body: blob });
+      if (!r.ok) throw new Error(r.status);
+      m.queue.shift(); m.seq++; m.sent += blob.size;
+    } catch { await new Promise((r) => setTimeout(r, 1000)); } // réseau saturé : on réessaie
+    wsSend({ t: "rec-progress", take: m.take, sent: m.sent, pending: m.queue.reduce((a, b) => a + b.size, 0) });
+  }
+  m.uploading = false;
+  if (m.done && !m.queue.length) {
+    wsSend({ t: "rec-done", take: m.take, bytes: m.sent, chunks: m.seq });
+    master = null;
+    setStatus(running ? "En direct" : "Connecté", running ? "live" : "ok");
+  }
+}
+function wsSend(o) { if (ws?.readyState === 1) ws.send(JSON.stringify(o)); }
+
 // ---------- démarrage / arrêt ----------
 async function start() {
   showError("");
   if (!("VideoEncoder" in window)) return showError("WebCodecs indisponible dans ce navigateur.");
   try {
     await openCamera();
+    window.addEventListener("devicemotion", onMotion); // ré-armé après un changement de caméra
     makeEncoder(); encConfig = null; // configuré à la première image, avec ses vraies dimensions
     running = true; frameCount = 0;
     startLoop();
@@ -333,7 +407,16 @@ async function start() {
     else showError(e.message || String(e));
   }
 }
+function killMaster() {
+  if (!master) return;
+  try { if (master.rec.state !== "inactive") master.rec.stop(); } catch {}
+  master.audio?.getTracks().forEach((t) => t.stop());
+  master.queue = []; master.done = true; master = null;
+}
 function stop() {
+  killMaster();
+  boost = 1;
+  window.removeEventListener("devicemotion", onMotion);
   running = false; loopId++;
   try { encoder?.close(); } catch {}
   encoder = null; encConfig = null;
@@ -367,5 +450,23 @@ ${uprightMode}`
     : "";
   frameCount = 0; sentBytes = 0; lastStats = now;
 }, 1000);
+
+// ---------- mise en veille ----------
+let disconnected = false;
+function disconnectAll() {
+  stop();
+  disconnected = true;
+  clearInterval(syncTimer);
+  try { ws.onclose = null; ws.close(); } catch {}
+  setStatus("Déconnecté", "");
+  $("off").textContent = "Reconnecter";
+}
+$("off").onclick = () => {
+  if (!disconnected) return disconnectAll();
+  disconnected = false; failures = 0; $("off").textContent = "Déconnecter"; connect();
+};
+// Safari en arrière-plan ou iPhone verrouillé : on coupe tout (rien ne tourne en cachette)
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && running) stop(); });
+window.addEventListener("pagehide", () => stop());
 
 connect();

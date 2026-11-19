@@ -19,7 +19,7 @@ class Phone {
   zoom = $state(1); // 0,5 → 3
   resolution = $state<"720p" | "1080p">("1080p");
   orientation = $state<"paysage" | "portrait">("paysage");
-  ip = "192.168.1.5";
+  ip = $state("192.168.1.5");
   token = "k7Qm2Z";
 
   get connected() { return this.status === "connected"; }
@@ -39,6 +39,18 @@ class Phone {
 
   constructor() {
     if (typeof window === "undefined") return;
+    // Adresse réelle du PC, fournie par le serveur intégré
+    import("$lib/platform").then(async ({ isTauri }) => {
+      if (!isTauri) return;
+      const { invoke } = await import("@tauri-apps/api/core");
+      for (let i = 0; i < 20; i++) {
+        const info = await invoke<{ ips: string[] }>("server_info").catch(() => null);
+        // le Wi-Fi de la box d'abord (192.168…), pas les cartes virtuelles (WSL / Hyper-V en 172.x)
+        const ip = info?.ips.find((a) => a.startsWith("192.168.")) ?? info?.ips.find((a) => a.startsWith("10.")) ?? info?.ips[0];
+        if (ip) { this.ip = ip; break; }
+        await new Promise((r) => setTimeout(r, 500));
+      }
+    });
     // Synchronisation réactive (immédiate) avec le vrai iPhone quand le relais tourne
     $effect.root(() => {
       $effect(() => {

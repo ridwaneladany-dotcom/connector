@@ -22,9 +22,12 @@
 #include <deque>
 #include <mutex>
 #include <thread>
+#include <vector>
 
+#include <sddl.h>
 #include "guids.h"
 #include "pattern.h"
+#include "shared.h"
 
 using namespace Microsoft::WRL;
 
@@ -62,6 +65,102 @@ HRESULT SetDeviceStreamAttributes(IMFAttributes* a) {
 }
 
 } // namespace
+
+// ============================================================================
+// Images envoyées par l'app Connector (mémoire partagée, voir shared.h)
+// ============================================================================
+class SharedFrames {
+public:
+    ~SharedFrames() { Close(); }
+
+    /** Copie la dernière image de l'app (redimensionnée à w×h). false = pas d'image récente. */
+    bool Read(BYTE* dst, UINT32 w, UINT32 h) {
+        if (!m_view && !Open()) return false;
+        auto* hd = reinterpret_cast<vcamshm::Header*>(m_view);
+        hd->readerTickMs = GetTickCount64();
+        if (hd->magic != vcamshm::kMagic || hd->width == 0 || hd->height == 0) return false;
+        if (GetTickCount64() - hd->writeTickMs > vcamshm::kStaleMs) return false;
+        const int64_t s1 = hd->seq;
+        if (s1 & 1) return m_hasLast ? CopyLast(dst, w, h) : false;
+        const UINT32 sw = hd->width, sh = hd->height;
+        const BYTE* src = m_view + vcamshm::kHeaderSize;
+        m_last.resize(static_cast<size_t>(sw) * sh * 3 / 2);
+        memcpy(m_last.data(), src, m_last.size());
+        if (hd->seq != s1) return m_hasLast ? CopyLast(dst, w, h) : false;
+        m_lastW = sw; m_lastH = sh; m_hasLast = true;
+        return CopyLast(dst, w, h);
+    }
+
+private:
+    bool Open() {
+        // Le service Frame Server peut créer un objet « Global\ » ; on autorise système, admins,
+        // utilisateurs authentifiés et LOCAL SERVICE à lire / écrire.
+        PSECURITY_DESCRIPTOR sd = nullptr;
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;AU)(A;;GA;;;LS)", SDDL_REVISION_1, &sd, nullptr);
+        SECURITY_ATTRIBUTES sa{ sizeof(sa), sd, FALSE };
+        m_map = CreateFileMappingW(INVALID_HANDLE_VALUE, sd ? &sa : nullptr, PAGE_READWRITE, 0, vcamshm::kTotalSize, vcamshm::kName);
+        if (sd) LocalFree(sd);
+        if (!m_map) m_map = OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, vcamshm::kName);
+        if (!m_map) return false;
+        m_view = static_cast<BYTE*>(MapViewOfFile(m_map, FILE_MAP_ALL_ACCESS, 0, 0, vcamshm::kTotalSize));
+        if (!m_view) { CloseHandle(m_map); m_map = nullptr; return false; }
+        return true;
+    }
+    void Close() {
+        if (m_view) UnmapViewOfFile(m_view);
+        if (m_map) CloseHandle(m_map);
+        m_view = nullptr; m_map = nullptr;
+    }
+    // Redimensionnement « plus proche voisin » NV12 → NV12 (l'app envoie déjà la bonne taille en général)
+    bool CopyLast(BYTE* dst, UINT32 w, UINT32 h) {
+        const UINT32 sw = m_lastW, sh = m_lastH;
+        const BYTE* sy = m_last.data();
+        const BYTE* suv = sy + static_cast<size_t>(sw) * sh;
+        BYTE* dy = dst;
+        BYTE* duv = dst + static_cast<size_t>(w) * h;
+        if (sw == w && sh == h) { memcpy(dst, m_last.data(), static_cast<size_t>(w) * h * 3 / 2); return true; }
+        for (UINT32 y = 0; y < h; ++y) {
+            const BYTE* srow = sy + static_cast<size_t>(y * sh / h) * sw;
+            BYTE* drow = dy + static_cast<size_t>(y) * w;
+            for (UINT32 x = 0; x < w; ++x) drow[x] = srow[x * sw / w];
+        }
+        for (UINT32 y = 0; y < h / 2; ++y) {
+            const BYTE* srow = suv + static_cast<size_t>(y * (sh / 2) / (h / 2)) * sw;
+            BYTE* drow = duv + static_cast<size_t>(y) * w;
+            for (UINT32 x = 0; x < w / 2; ++x) {
+                const UINT32 sx = (x * (sw / 2) / (w / 2)) * 2;
+                drow[x * 2] = srow[sx];
+                drow[x * 2 + 1] = srow[sx + 1];
+            }
+        }
+        return true;
+    }
+
+    HANDLE m_map = nullptr;
+    BYTE* m_view = nullptr;
+    std::vector<BYTE> m_last;
+    UINT32 m_lastW = 0, m_lastH = 0;
+    bool m_hasLast = false;
+};
+
+/** Image d'attente sobre : fond sombre + pastille bleue (iPhone absent ou webcam coupée). */
+static void FillWaiting(BYTE* dst, UINT32 w, UINT32 h, uint64_t frame) {
+    BYTE* uv = dst + static_cast<size_t>(w) * h;
+    const int cx = w / 2, cy = h / 2;
+    const int r = static_cast<int>(h / 14) + static_cast<int>((frame / 3) % 30 < 15 ? (frame / 3) % 15 : 30 - (frame / 3) % 30) / 3;
+    for (UINT32 y = 0; y < h; ++y)
+        for (UINT32 x = 0; x < w; ++x) {
+            const int dx = static_cast<int>(x) - cx, dy = static_cast<int>(y) - cy;
+            dst[static_cast<size_t>(y) * w + x] = (dx * dx + dy * dy <= r * r) ? 63 : 24; // bleu #0052FF ≈ Y 63
+        }
+    for (UINT32 y = 0; y < h / 2; ++y)
+        for (UINT32 x = 0; x < w / 2; ++x) {
+            const int dx = static_cast<int>(x * 2) - cx, dy = static_cast<int>(y * 2) - cy;
+            const bool in = dx * dx + dy * dy <= r * r;
+            uv[static_cast<size_t>(y) * w + x * 2] = in ? 240 : 128;
+            uv[static_cast<size_t>(y) * w + x * 2 + 1] = in ? 110 : 128;
+        }
+}
 
 // ============================================================================
 // MediaStream
@@ -234,7 +333,9 @@ private:
         RETURN_IF_FAILED(MFCreateMemoryBuffer(size, &buffer));
         BYTE* data = nullptr;
         RETURN_IF_FAILED(buffer->Lock(&data, nullptr, nullptr));
-        pattern::FillNV12(data, w, h, w, m_frameIndex++);
+        // image de l'iPhone envoyée par Connector, sinon image d'attente
+        if (!m_frames.Read(data, w, h)) FillWaiting(data, w, h, m_frameIndex);
+        m_frameIndex++;
         buffer->Unlock();
         RETURN_IF_FAILED(buffer->SetCurrentLength(size));
 
@@ -258,6 +359,7 @@ private:
     std::deque<ComPtr<IUnknown>> m_requests;
     UINT32 m_width = 1920, m_height = 1080;
     uint64_t m_frameIndex = 0;
+    SharedFrames m_frames;
 
     IMFMediaSource* m_source = nullptr;
     ComPtr<IMFMediaEventQueue> m_queue;

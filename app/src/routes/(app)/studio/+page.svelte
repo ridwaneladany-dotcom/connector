@@ -17,6 +17,7 @@
   import Meter from "$lib/ui/Meter.svelte";
   import Kbd from "$lib/ui/Kbd.svelte";
   import Icon from "$lib/ui/Icon.svelte";
+  import Pill from "$lib/ui/Pill.svelte";
   import Dialog from "$lib/ui/Dialog.svelte";
   import { FORMATS, LAYOUTS, BACKGROUNDS, defaultSettings, type Background } from "$lib/layouts";
   import { studio } from "$lib/sim/studio.svelte";
@@ -25,24 +26,34 @@
   import { library } from "$lib/sim/library.svelte";
   import { prefs } from "$lib/sim/prefs.svelte";
   import { framing } from "$lib/sim/framing.svelte";
+  import { recorder } from "$lib/live/recorder.svelte";
+  import { liveFeed } from "$lib/live/feed.svelte";
+  import LutPicker from "$lib/lut/LutPicker.svelte";
+  import { luts } from "$lib/lut/lut.svelte";
   import { chrono, size } from "$lib/format";
 
+  import { onMount } from "svelte";
+  onMount(() => { audio.acquire(); return () => audio.release(); });
   let cursor = $state<{ x: number; y: number } | null>({ x: 0.42, y: 0.46 });
   let customize = $state(false);
   let renaming = $state<number | null>(null);
+  let dragFrom = $state<number | null>(null);
+  let dragOver = $state<number | null>(null);
   let prompterDialog = $state(false);
   let fileInput: HTMLInputElement | undefined = $state();
   const recording = $derived(studio.rec === "recording" || studio.rec === "paused");
-  const zoomKeys = $derived(prefs.hotkeys.find((h) => h.id === "zoom")?.keys ?? ["Ctrl", "Clic droit"]);
+  const zoomKeys = $derived(prefs.hotkeys.find((h) => h.id === "zoom")?.keys ?? ["Ctrl", "W"]);
   const hoursLeft = $derived(library.freeSpace / (studio.estimatedSizePerMin * 60));
   const twoBlocks = $derived(["moitie", "ecran-large", "toi-grand"].includes(studio.layout));
   const bgKeys = Object.keys(BACKGROUNDS).filter((k) => k !== "image") as Background[];
 
+  // Dans la fenêtre Connector (hors prise). Pendant une prise, les mêmes raccourcis marchent partout (système).
   function onKey(e: KeyboardEvent) {
-    if (!(e.ctrlKey && e.shiftKey)) return;
-    if (e.code === "KeyR") { e.preventDefault(); studio.toggle(); }
-    else if (e.code === "KeyP") { e.preventDefault(); studio.togglePause(); }
-    else if (/^Digit[1-9]$/.test(e.code)) { e.preventDefault(); studio.setSceneByIndex(+e.code.slice(5) - 1); }
+    if (!e.ctrlKey || (e.target as HTMLElement).closest("input, textarea")) return;
+    if (e.shiftKey && e.code === "KeyR") { e.preventDefault(); studio.toggle(); }
+    else if (e.shiftKey && e.code === "KeyP") { e.preventDefault(); studio.togglePause(); }
+    else if (!e.shiftKey && /^Digit[1-9]$/.test(e.code)) { e.preventDefault(); studio.setSceneByIndex(+e.code.slice(5) - 1); }
+    else if (!e.shiftKey && e.code === "KeyW") { e.preventDefault(); studio.triggerZoom(cursor?.x ?? 0.5, cursor?.y ?? 0.5); }
   }
   function pickImage(e: Event) {
     const f = (e.target as HTMLInputElement).files?.[0];
@@ -61,7 +72,12 @@
     {#if studio.rec === "recording"}<Status kind="live" text="Enregistrement" />
     {:else if studio.rec === "paused"}<Status kind="warn" text="En pause" />
     {:else if studio.rec === "countdown"}<Status kind="warn" text="Prépare-toi…" />
+    {:else if recorder.phase === "finalizing"}<Status kind="warn" text="Enregistrement des fichiers…" />
     {:else}<Status kind={phone.connected ? "ok" : "off"} text={phone.connected ? "Prêt à enregistrer" : "iPhone non connecté"} />{/if}
+    {#if recorder.available}
+      <Pill tone={liveFeed.live || recorder.screen ? "blue" : "neutral"}>{liveFeed.live || recorder.screen ? `Enregistrement réel : ${[liveFeed.live && "caméra iPhone", recorder.screen && "écran", "micro PC"].filter(Boolean).join(" + ")}` : "Simulation"}</Pill>
+    {/if}
+    {#if recorder.error}<Pill tone="warn">{recorder.error}</Pill>{/if}
   {/snippet}
   {#snippet actions()}
     <Segmented bind:value={studio.format} label="Format" options={FORMATS.map((f) => ({ value: f.id, label: f.label, title: f.out }))} />
@@ -72,7 +88,8 @@
       <div class="stage">
         <div class="frame" class:portrait={studio.format === "9:16"} class:square={studio.format === "1:1"}>
           <Composition format={studio.format} layout={studio.layout} settings={studio.settings} zoom={studio.zoom} cursor={studio.smoothCursor ? cursor : null}
-            editable live output={false} centerStage={framing.studio}
+            editable live output={false} centerStage={framing.studio} screenStream={recorder.screen}
+            lut={luts.get(luts.studio.id)} lutIntensity={luts.studio.intensity}
             onmovecam={(p) => (studio.settings.camPos = p)}
             onswap={() => (studio.settings.swap = !studio.settings.swap)}
             oncontextmenu={(e, x, y) => { if (e.ctrlKey) studio.triggerZoom(x, y); }}
@@ -91,7 +108,13 @@
       <!-- Barre de scènes (façon OBS) -->
       <div class="scenes" role="tablist" aria-label="Scènes">
         {#each studio.scenes as s, i (s.id)}
-          <div class="scene" class:on={s.id === studio.activeId} role="tab" aria-selected={s.id === studio.activeId} tabindex="0"
+          <div class="scene" class:on={s.id === studio.activeId} class:dragover={dragOver === i} role="tab" aria-selected={s.id === studio.activeId} tabindex="0"
+            draggable={!recording && renaming !== s.id}
+            ondragstart={(e) => { dragFrom = i; e.dataTransfer?.setData("text/plain", String(i)); }}
+            ondragover={(e) => { e.preventDefault(); dragOver = i; }}
+            ondragleave={() => { if (dragOver === i) dragOver = null; }}
+            ondrop={(e) => { e.preventDefault(); if (dragFrom !== null) studio.moveScene(dragFrom, i); dragFrom = null; dragOver = null; }}
+            ondragend={() => { dragFrom = null; dragOver = null; }}
             onclick={() => studio.setScene(s.id)} ondblclick={() => startRename(s.id)} onkeydown={(e) => e.key === "Enter" && studio.setScene(s.id)}>
             <div class="sthumb"><LayoutThumb layout={s.layout} format={studio.format} settings={s.settings} selected={s.id === studio.activeId} /></div>
             {#if renaming === s.id}
@@ -112,7 +135,7 @@
         <RecButton recording={studio.rec !== "idle"} onclick={() => studio.toggle()} />
         <div class="col" style="gap:0">
           <span class="time mono">{chrono(studio.elapsed)}</span>
-          <span class="t-caption">{recording ? `${size(studio.elapsed * studio.estimatedSizePerMin / 60)} · ${studio.zoomEvents} zoom${studio.zoomEvents > 1 ? "s" : ""}` : `≈ ${size(studio.estimatedSizePerMin * 60)}/h · ${hoursLeft.toFixed(0)} h d'espace libre`}</span>
+          <span class="t-caption">{recording && studio.real ? `Caméra : ${recorder.camFrames} images · ${studio.zoomEvents} zoom${studio.zoomEvents > 1 ? "s" : ""}` : recording ? `${size(studio.elapsed * studio.estimatedSizePerMin / 60)} · ${studio.zoomEvents} zoom${studio.zoomEvents > 1 ? "s" : ""}` : `≈ ${size(studio.estimatedSizePerMin * 60)}/h · ${hoursLeft.toFixed(0)} h d'espace libre`}</span>
         </div>
         {#if recording}
           <Button icon={studio.rec === "paused" ? "play" : "pause"} onclick={() => studio.togglePause()}>{studio.rec === "paused" ? "Reprendre" : "Pause"}</Button>
@@ -120,7 +143,7 @@
         <div class="meterbox"><Icon name="mic" size={14} /><Meter level={audio.level} bars={22} /></div>
         <div class="hint t-caption">
           <span>Zoom : <Kbd keys={zoomKeys} /></span>
-          <span>Scène : <Kbd keys={["Ctrl", "Maj", "1…9"]} /></span>
+          <span>Scène : <Kbd keys={["Ctrl", "1…9"]} /></span>
         </div>
       </div>
     </div>
@@ -168,7 +191,7 @@
         {:else if twoBlocks}
           <Row label="Inverser les côtés" hint={studio.settings.swap ? "Toi à gauche" : "Toi à droite"}><Toggle bind:checked={studio.settings.swap} label="Inverser" /></Row>
         {/if}
-        <Row label="Cadrage centré" hint="L'image suit ton visage"><Toggle bind:checked={framing.studio} label="Cadrage centré" /></Row>
+        <Row label="Cadrage centré" hint="L'image suivra ton visage (Phase 3)"><Pill>Bientôt</Pill></Row>
         <button class="disclose" onclick={() => (customize = !customize)} aria-expanded={customize}>
           <Icon name={customize ? "chevdown" : "chevron"} size={13} /> Plus de réglages
         </button>
@@ -180,15 +203,23 @@
         {/if}
       </Group>
 
+      <Group title="Rendu de la caméra" footer="Aperçu en direct ; appliquée au master à l'export.">
+        <LutPicker target={luts.studio} />
+      </Group>
+
       <Group title="Sources">
-        <Row icon="display" label="Écran">
-          <Select bind:value={studio.source} label="Source écran" options={[{ value: "ecran-1", label: "Écran 1" }, { value: "fenetre", label: "Une fenêtre…" }, { value: "zone", label: "Une zone…" }]} />
+        <Row icon="display" label="Écran" hint={recorder.screen ? (recorder.screen.getVideoTracks()[0]?.label || "Capture active") : recorder.available ? "Choisis l'écran ou la fenêtre à filmer" : "Aperçu simulé (relais non lancé)"}>
+          {#if recorder.screen}
+            <Button size="sm" variant="ghost" onclick={() => recorder.pickScreen(audio.systemSound)}>Changer</Button>
+          {:else}
+            <Button size="sm" onclick={() => recorder.pickScreen(audio.systemSound)}>Choisir…</Button>
+          {/if}
         </Row>
         <Row icon="cam" label="Caméra" hint={phone.connected ? `${phone.name} · ${phone.lens}` : "Non connectée"}>
           {#if !phone.connected}<Button size="sm" href="/connexion">Connecter</Button>{/if}
         </Row>
         <Row icon="mic" label="Micro">
-          <Select bind:value={audio.selected} label="Micro" options={audio.devices.map((d) => ({ value: d.id, label: d.name }))} />
+          <Select value={audio.selected} label="Micro" options={audio.devices.filter((d) => !d.disabled).map((d) => ({ value: d.id, label: d.name }))} onchange={(v) => audio.select(v)} />
         </Row>
       </Group>
 
@@ -197,7 +228,7 @@
         {#if studio.prompter.enabled}
           <Row label="Texte du prompteur" onclick={() => (prompterDialog = true)}><Icon name="chevron" size={14} /></Row>
         {/if}
-        <Row label="Zoom au clic" hint="Ctrl + clic droit sur la zone à montrer"><Toggle bind:checked={studio.zoomOnClick} label="Zoom au clic" /></Row>
+        <Row label="Zoom à la souris" hint="Ctrl + W, dans n'importe quelle app pendant la prise (ou ajoute les zooms au montage)"><Toggle bind:checked={studio.zoomOnClick} label="Zoom au clic" /></Row>
         {#if studio.zoomOnClick}
           <Row label="Grossissement" hint="×{studio.zoomFactor.toFixed(1)}"><div style="width:110px"><Slider bind:value={studio.zoomFactor} min={1.25} max={3} step={0.05} label="Grossissement" /></div></Row>
         {/if}
@@ -249,6 +280,8 @@
   .scene { position: relative; flex: none; width: 112px; display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); cursor: pointer; text-align: left; transition: border-color 0.15s, background 0.15s; }
   .scene:hover { border-color: var(--line-strong); }
   .scene.on { border-color: var(--blue); background: var(--blue-tint); }
+  .scene.dragover { border-style: dashed; border-color: var(--blue); }
+  .scene[draggable="true"] { cursor: grab; }
   .sthumb { pointer-events: none; }
   .sthumb :global(.lt) { width: 100%; padding: 4px; border: 0; background: var(--bg-2); box-shadow: none !important; }
   .sname { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }

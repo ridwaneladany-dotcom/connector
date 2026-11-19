@@ -10,6 +10,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
+import { createRecordings } from "./recordings.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
@@ -86,8 +87,11 @@ a.btn{display:block;text-align:center;background:#0052FF;color:#fff;text-decorat
 <p class="m">Le profil ne contient qu'un certificat. Tu peux le supprimer quand tu veux depuis Réglages → Général → VPN et gestion de l'appareil.</p></body></html>`);
 });
 
+const recordings = createRecordings(root);
+
 const onRequest = (req, res) => {
   const url = new URL(req.url, "https://x");
+  if (recordings(req, res, url)) return;
   if (url.pathname === "/ca.crt") return send(res, path.join(certs, "ca.crt"), "application/x-x509-ca-cert");
   if (url.pathname === "/viewer") return send(res, path.join(here, "viewer.html"));
   if (url.pathname === "/logo.svg") return send(res, path.join(root, "assets/brand/logo.svg"));

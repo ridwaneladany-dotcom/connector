@@ -1,72 +1,186 @@
-// Audio simulé (PRD F3) : sources, niveau en direct, gain, traitements, test 5 s.
+// Audio RÉEL (PRD F3) : vrais micros Windows, vrai niveau, gain / niveau automatique / réduction du bruit
+// appliqués par une chaîne Web Audio, test 5 s avec réécoute. Le Studio enregistre ce micro traité.
 
-export interface AudioDevice { id: string; name: string; detail: string; kind: "pc" | "usb" | "iphone"; studioOnly?: boolean; gain: number }
+export interface AudioDevice { id: string; name: string; detail: string; kind: "pc" | "usb" | "iphone"; disabled?: boolean }
 
-class Audio {
-  devices = $state<AudioDevice[]>([
-    { id: "pc", name: "Micro du PC", detail: "Réseau de microphones intégré", kind: "pc", gain: 0 },
-    { id: "usb", name: "Micro sans fil", detail: "Récepteur USB", kind: "usb", gain: 9 },
-    { id: "iphone", name: "iPhone 13", detail: "Envoyé avec la vidéo · Studio uniquement", kind: "iphone", studioOnly: true, gain: 3 },
-  ]);
-  selected = $state("usb");
+const KEY = "connector.audio";
+
+class AudioEngine {
+  devices = $state<AudioDevice[]>([]);
+  selected = $state("default");
+  gains = $state<Record<string, number>>({});
   agc = $state(true);
   noise = $state(true);
   systemSound = $state(false);
   level = $state(0); // 0..1
   peak = $state(0);
+  active = $state(false); // un micro est ouvert et envoie du son
+  error = $state("");
   testState = $state<"idle" | "recording" | "playing">("idle");
   testProgress = $state(0);
+  #testUrl: string | null = null;
 
-  get current() { return this.devices.find((d) => d.id === this.selected)!; }
-  get db() { return Math.round(-48 + this.level * 46); }
-  get zone(): "bas" | "ideal" | "sature" {
-    return this.level < 0.42 ? "bas" : this.level > 0.9 ? "sature" : "ideal";
-  }
+  #users = 0;
+  #ctx: AudioContext | null = null;
+  #stream: MediaStream | null = null;
+  #gain: GainNode | null = null;
+  #comp: DynamicsCompressorNode | null = null;
+  #makeup: GainNode | null = null;
+  #analyser: AnalyserNode | null = null;
+  #dest: MediaStreamAudioDestinationNode | null = null;
+  #raf = 0;
 
-  #t = 0;
   constructor() {
     if (typeof window === "undefined") return;
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY) || "{}");
+      if (s.selected) this.selected = s.selected;
+      if (s.gains) this.gains = s.gains;
+      if (typeof s.agc === "boolean") this.agc = s.agc;
+      if (typeof s.noise === "boolean") this.noise = s.noise;
+    } catch {}
+    navigator.mediaDevices?.addEventListener?.("devicechange", () => this.refreshDevices(true));
+  }
+  #save() { try { localStorage.setItem(KEY, JSON.stringify({ selected: this.selected, gains: this.gains, agc: this.agc, noise: this.noise })); } catch {} }
+
+  get current() { return this.devices.find((d) => d.id === this.selected); }
+  get gain() { return this.gains[this.selected] ?? 0; }
+  get db() { return this.level <= 0 ? -60 : Math.round(-60 + this.level * 60); }
+  get zone(): "bas" | "ideal" | "sature" { return this.level < 0.55 ? "bas" : this.level > 0.92 ? "sature" : "ideal"; }
+  /** Micro traité (gain, niveau auto…) à enregistrer. */
+  get processedStream(): MediaStream | null { return this.#dest?.stream ?? null; }
+
+  async refreshDevices(reopen = false) {
+    try {
+      const list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
+      const devices: AudioDevice[] = list
+        .filter((d) => d.deviceId !== "communications")
+        .map((d) => ({
+          id: d.deviceId,
+          name: d.deviceId === "default" ? `Par défaut — ${d.label.replace(/^(Par défaut|Default) - /i, "")}` : d.label || "Micro",
+          detail: /usb|wireless|sans fil|bluetooth|rode|dji|hollyland|boya/i.test(d.label) ? "Micro externe" : /array|réseau|intégr|realtek|internal/i.test(d.label) ? "Micro intégré du PC" : "Entrée audio",
+          kind: /usb|wireless|sans fil|bluetooth|rode|dji|hollyland|boya/i.test(d.label) ? "usb" : "pc",
+        }));
+      devices.push({ id: "iphone", name: "iPhone 13", detail: "Bientôt : le son de l'iPhone n'est pas encore transporté", kind: "iphone", disabled: true });
+      this.devices = devices;
+      if (!devices.some((d) => d.id === this.selected && !d.disabled)) this.selected = devices[0]?.id ?? "default";
+      if (reopen && this.#users) await this.#open();
+    } catch (e) { this.error = (e as Error).message; }
+  }
+
+  /** Les écrans qui affichent un niveau appellent acquire() / release(). */
+  async acquire() {
+    this.#users++;
+    if (this.#users === 1) { await this.#open(); await this.refreshDevices(); }
+  }
+  release() {
+    this.#users = Math.max(0, this.#users - 1);
+    if (!this.#users) this.#close();
+  }
+
+  async select(id: string) {
+    if (this.devices.find((d) => d.id === id)?.disabled) return;
+    this.selected = id; this.#save();
+    if (this.#users) await this.#open();
+  }
+  setGain(db: number) { this.gains = { ...this.gains, [this.selected]: db }; this.#save(); this.#applyChain(); }
+  setAgc(v: boolean) { this.agc = v; this.#save(); this.#applyChain(); }
+  async setNoise(v: boolean) { this.noise = v; this.#save(); if (this.#users) await this.#open(); }
+
+  async #open() {
+    this.#close(false);
+    this.error = "";
+    try {
+      this.#stream = await navigator.mediaDevices.getUserMedia({
+        audio: { deviceId: this.selected === "default" ? undefined : { exact: this.selected }, echoCancellation: false, noiseSuppression: this.noise, autoGainControl: false, channelCount: 1 },
+      });
+      this.#ctx ??= new AudioContext({ latencyHint: "interactive" });
+      if (this.#ctx.state === "suspended") await this.#ctx.resume();
+      const src = this.#ctx.createMediaStreamSource(this.#stream);
+      this.#gain = this.#ctx.createGain();
+      this.#comp = this.#ctx.createDynamicsCompressor();
+      this.#makeup = this.#ctx.createGain();
+      this.#analyser = this.#ctx.createAnalyser();
+      this.#analyser.fftSize = 1024;
+      this.#dest = this.#ctx.createMediaStreamDestination();
+      src.connect(this.#gain).connect(this.#comp).connect(this.#makeup).connect(this.#analyser);
+      this.#makeup.connect(this.#dest);
+      this.#applyChain();
+      this.active = true;
+      this.#stream.getAudioTracks()[0]?.addEventListener("ended", () => { this.active = false; this.level = 0; });
+      this.#loop();
+    } catch (e) {
+      this.active = false; this.level = 0;
+      this.error = (e as Error).name === "NotFoundError" || (e as Error).name === "OverconstrainedError" ? "Ce micro n'est pas branché." : `Micro indisponible : ${(e as Error).message}`;
+    }
+  }
+  #applyChain() {
+    if (!this.#gain || !this.#comp || !this.#makeup) return;
+    this.#gain.gain.value = Math.pow(10, this.gain / 20);
+    // « niveau automatique » : compresseur doux + gain de rattrapage (remonte une voix faible sans saturer)
+    const c = this.#comp;
+    if (this.agc) { c.threshold.value = -30; c.knee.value = 12; c.ratio.value = 4; c.attack.value = 0.005; c.release.value = 0.25; this.#makeup.gain.value = Math.pow(10, 10 / 20); }
+    else { c.threshold.value = 0; c.knee.value = 0; c.ratio.value = 1; this.#makeup.gain.value = 1; }
+  }
+  #loop() {
+    cancelAnimationFrame(this.#raf);
+    const buf = new Float32Array(this.#analyser!.fftSize);
     const tick = () => {
-      this.#t += 1;
-      const g = this.current.gain;
-      const base = 0.36 + g / 40 + (this.agc ? 0.12 : 0);
-      const speech = Math.max(0, Math.sin(this.#t / 7) * 0.5 + Math.sin(this.#t / 2.3) * 0.3 + 0.45);
-      const silence = this.testState === "playing" ? 1 : Math.sin(this.#t / 23) > -0.6 ? 1 : 0.15;
-      let v = Math.min(1, (base * speech + (Math.random() - 0.5) * 0.1) * silence);
-      if (this.agc) v = Math.min(0.88, v);
-      this.level = Math.max(0, v);
-      this.peak = Math.max(this.level, this.peak - 0.02);
-      requestAnimationFrame(tick);
+      if (!this.#analyser) return;
+      this.#analyser.getFloatTimeDomainData(buf);
+      let sum = 0, pk = 0;
+      for (const v of buf) { sum += v * v; pk = Math.max(pk, Math.abs(v)); }
+      const rms = Math.sqrt(sum / buf.length);
+      const db = 20 * Math.log10(Math.max(rms, 1e-6)); // −120 … 0
+      const lvl = Math.min(1, Math.max(0, (db + 60) / 60));
+      this.level = this.level * 0.6 + lvl * 0.4; // lissage
+      this.peak = Math.max(Math.min(1, Math.max(0, (20 * Math.log10(Math.max(pk, 1e-6)) + 60) / 60)), this.peak - 0.01);
+      this.#raf = requestAnimationFrame(tick);
     };
-    requestAnimationFrame(tick);
+    this.#raf = requestAnimationFrame(tick);
+  }
+  #close(all = true) {
+    cancelAnimationFrame(this.#raf);
+    this.#stream?.getTracks().forEach((t) => t.stop());
+    this.#stream = null; this.#analyser = null; this.#gain = null; this.#comp = null; this.#makeup = null; this.#dest = null;
+    this.active = false; this.level = 0; this.peak = 0;
+    if (all) { this.#ctx?.close(); this.#ctx = null; }
   }
 
-  setGain(db: number) { const d = this.current; d.gain = db; }
-
-  runTest() {
-    if (this.testState !== "idle") return;
+  // ----- test 5 s -----
+  async runTest() {
+    if (this.testState !== "idle" || !this.processedStream) return;
+    const rec = new MediaRecorder(this.processedStream);
+    const parts: Blob[] = [];
+    rec.ondataavailable = (e) => parts.push(e.data);
+    rec.onstop = () => {
+      if (this.#testUrl) URL.revokeObjectURL(this.#testUrl);
+      this.#testUrl = URL.createObjectURL(new Blob(parts, { type: rec.mimeType }));
+      this.replay();
+    };
     this.testState = "recording"; this.testProgress = 0;
-    const start = performance.now();
+    rec.start();
+    const t0 = performance.now();
     const step = () => {
-      const p = (performance.now() - start) / 5000;
-      this.testProgress = Math.min(1, p % 1);
-      if (p < 1) return requestAnimationFrame(step);
-      if (this.testState === "recording") { this.testState = "playing"; this.replay(); }
+      if (this.testState !== "recording") { if (rec.state !== "inactive") rec.stop(); return; }
+      this.testProgress = Math.min(1, (performance.now() - t0) / 5000);
+      if (this.testProgress >= 1) { rec.stop(); return; }
+      requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }
+  #player: HTMLAudioElement | null = null;
   replay() {
+    if (!this.#testUrl) return;
+    this.#player?.pause();
+    this.#player = new window.Audio(this.#testUrl);
     this.testState = "playing"; this.testProgress = 0;
-    const start = performance.now();
-    const step = () => {
-      const p = (performance.now() - start) / 5000;
-      this.testProgress = Math.min(1, p);
-      if (p < 1 && this.testState === "playing") return requestAnimationFrame(step);
-      this.testState = "idle";
-    };
-    requestAnimationFrame(step);
+    this.#player.ontimeupdate = () => { if (this.#player?.duration) this.testProgress = this.#player.currentTime / this.#player.duration; };
+    this.#player.onended = () => { this.testState = "idle"; this.testProgress = 1; };
+    this.#player.play().catch(() => (this.testState = "idle"));
   }
-  stopTest() { this.testState = "idle"; this.testProgress = 0; }
+  get hasTest() { return !!this.#testUrl; }
+  stopTest() { this.#player?.pause(); this.testState = "idle"; this.testProgress = 0; }
 }
 
-export const audio = new Audio();
+export const audio = new AudioEngine();

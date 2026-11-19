@@ -9,8 +9,8 @@ const KEY = "connector.prefs";
 const defaultHotkeys: Hotkey[] = [
   { id: "rec", label: "Démarrer / arrêter l'enregistrement", keys: ["Ctrl", "Maj", "R"] },
   { id: "pause", label: "Pause / reprise", keys: ["Ctrl", "Maj", "P"] },
-  { id: "zoom", label: "Zoom au clic", keys: ["Ctrl", "Clic droit"] },
-  { id: "layout", label: "Changer de mise en page", keys: ["Ctrl", "Maj", "1…6"] },
+  { id: "zoom", label: "Zoom à la souris (partout)", keys: ["Ctrl", "W"] },
+  { id: "layout", label: "Changer de scène (partout)", keys: ["Ctrl", "1…9"] },
   { id: "marker", label: "Ajouter un marqueur", keys: ["Ctrl", "Maj", "M"] },
   { id: "webcam", label: "Activer / couper la webcam", keys: ["Ctrl", "Maj", "W"] },
 ];
@@ -30,6 +30,11 @@ class Prefs {
       const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
       for (const k of ["theme", "folder", "port", "launchAtStartup", "startMinimized", "onboardingDone", "hotkeys"] as const)
         if (saved[k] !== undefined) (this as any)[k] = saved[k];
+      // migration revue n°4 : nouveaux raccourcis du zoom et des scènes
+      for (const h of this.hotkeys) {
+        if (h.id === "zoom" && (h.keys.includes("Clic droit") || h.keys.includes("K"))) { h.keys = ["Ctrl", "W"]; h.label = "Zoom à la souris (partout)"; }
+        if (h.id === "layout" && h.keys.includes("Maj")) { h.keys = ["Ctrl", "1…9"]; h.label = "Changer de scène (partout)"; }
+      }
     } catch {}
     this.applyTheme();
   }

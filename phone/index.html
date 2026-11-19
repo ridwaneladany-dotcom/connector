@@ -37,6 +37,7 @@
   .stats{font:11.5px/1.6 ui-monospace,Menlo,monospace;color:var(--txt-2);margin:10px 2px;white-space:pre-wrap;min-height:38px}
   button.primary{margin-top:auto;font:inherit;font-weight:600;font-size:17px;background:var(--blue);color:#fff;border:0;border-radius:14px;padding:16px}
   button.primary.stop{background:#1C1C1F;color:var(--txt)}
+  button.secondary{font:inherit;font-size:15px;background:transparent;color:var(--txt-2);border:0;padding:12px;margin-top:6px}
   .err{color:#ff8a80;font-size:14px;margin-top:8px}
   #blackout{position:fixed;inset:0;background:#000;display:none;align-items:center;justify-content:center;color:#2A2A30;font-size:13px;z-index:9}
 </style>
@@ -49,12 +50,12 @@
   <input type="range" id="zoomslider" min="0.5" max="3" step="0.1" value="1" aria-label="Zoom">
   <div class="group">
     <div class="row"><span>Caméra</span><div class="seg" id="facing"><button data-v="back" class="on">Arrière</button><button data-v="front">Avant</button></div></div>
-    <div class="row"><span>Qualité</span><div class="seg" id="qmode"><button data-v="equilibre">Équilibrée</button><button data-v="max">Maximale</button></div></div>
     <div class="row"><span>Résolution</span><div class="seg" id="res"><button data-v="720">720p</button><button data-v="1080" class="on">1080p</button></div></div>
   </div>
   <div class="stats" id="stats"></div>
   <div class="err" id="err"></div>
   <button class="primary" id="go">Démarrer la caméra</button>
+  <button class="secondary" id="off">Déconnecter</button>
 </main>
 <div id="blackout">Touchez pour réafficher</div>
 <script type="module" src="/phone.js"></script>

@@ -4,6 +4,10 @@
   import { goto } from "$app/navigation";
   import { onDestroy } from "svelte";
   import Composition from "$lib/media/Composition.svelte";
+  import SyncedVideo from "$lib/media/SyncedVideo.svelte";
+  import LutPicker from "$lib/lut/LutPicker.svelte";
+  import { luts } from "$lib/lut/lut.svelte";
+  import { onMount } from "svelte";
   import LayoutThumb from "$lib/media/LayoutThumb.svelte";
   import Button from "$lib/ui/Button.svelte";
   import Segmented from "$lib/ui/Segmented.svelte";
@@ -14,13 +18,14 @@
   import Icon from "$lib/ui/Icon.svelte";
   import Dialog from "$lib/ui/Dialog.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
-  import { LAYOUTS, FORMATS, type Format } from "$lib/layouts";
+  import { LAYOUTS, FORMATS, defaultSettings, type Format } from "$lib/layouts";
   import { library } from "$lib/sim/library.svelte";
   import { renderQueue } from "$lib/sim/render.svelte";
   import { toasts } from "$lib/sim/toast.svelte";
   import { timecode, duration, size } from "$lib/format";
 
   const take = $derived(library.get(page.params.id ?? ""));
+  onMount(() => { if (!library.get(page.params.id ?? "")) library.loadReal(); });
   let t = $state(0); // position de lecture (s)
   let playing = $state(false);
   let selected = $state<{ kind: "segment" | "zoom"; id: number } | null>(null);
@@ -155,7 +160,11 @@
       <div class="viewer">
         <div class="stage">
           <div class="frame" class:v={format === "9:16"} class:sq={format === "1:1"}>
-            <Composition {format} layout={segment?.layout ?? "bulle"} zoom={zoom ? { active: true, x: zoom.x, y: zoom.y, factor: zoom.factor } : null} />
+            <Composition {format} layout={segment?.layout ?? "bulle"} settings={segment?.settings ?? defaultSettings} zoom={zoom ? { active: true, x: zoom.x, y: zoom.y, factor: zoom.factor } : null}
+              cameraSrc={take.media?.camera ?? null} screenSrc={take.media?.screen ?? null} time={t} {playing}
+              offsets={{ camera: take.offsets?.camera ?? 0, screen: take.offsets?.screen ?? 0 }} cameraAudio={take.cameraAudio ?? false}
+              lut={luts.get(luts.studio.id)} lutIntensity={luts.studio.intensity} />
+            {#if take.media?.mic}<div hidden><SyncedVideo src={take.media.mic} time={t} {playing} offset={take.offsets?.mic ?? 0} muted={false} /></div>{/if}
           </div>
         </div>
 
@@ -175,7 +184,7 @@
               {#each take.segments as s (s.id)}
                 <button class="seg" class:sel={selected?.id === s.id} style="left:{pct(s.start)}%;width:{pct(s.end - s.start)}%"
                   onpointerdown={(e) => { e.stopPropagation(); selected = { kind: "segment", id: s.id }; }}>
-                  <span>{LAYOUTS.find((l) => l.id === s.layout)?.name}</span>
+                  <span>{s.name ?? LAYOUTS.find((l) => l.id === s.layout)?.name}</span>
                 </button>
               {/each}
             </div>
@@ -189,10 +198,11 @@
             <div class="shade" style="left:{pct(take.trimEnd)}%;right:0"></div>
             <div class="trim" style="left:{pct(take.trimStart)}%" onpointerdown={(e) => dragTrim(e, "start")} role="separator" aria-label="Début"></div>
             <div class="trim end" style="left:{pct(take.trimEnd)}%" onpointerdown={(e) => dragTrim(e, "end")} role="separator" aria-label="Fin"></div>
-            <div class="head" style="left:{pct(t)}%"></div>
+            <div class="head" style="left:{pct(t)}%" role="slider" tabindex="0" aria-label="Tête de lecture" aria-valuenow={t} aria-valuemin={0} aria-valuemax={take.duration}
+              onpointerdown={(e) => { e.stopPropagation(); playing = false; scrub(e); }}></div>
           </div>
         </div>
-        <p class="t-caption keys">Espace : lecture · S : couper · Z : zoom · Suppr : supprimer · glisse les poignées pour couper le début et la fin</p>
+        <p class="t-caption keys">Glisse la tête rouge (ou clique sur la timeline) pour te déplacer · Espace : lecture · S : couper · Z : ajouter un zoom · Suppr : supprimer · poignées orange : début et fin</p>
       </div>
 
       <aside class="panel">
@@ -200,7 +210,7 @@
           <div class="t-label">Mise en page du passage</div>
           <div class="lays">
             {#each LAYOUTS as l (l.id)}
-              <div class="ltw"><LayoutThumb layout={l.id} {format} selected={selSegment.layout === l.id} label={l.name} onclick={() => (selSegment.layout = l.id)} /><span>{l.name}</span></div>
+              <div class="ltw"><LayoutThumb layout={l.id} {format} settings={selSegment.settings ?? defaultSettings} selected={selSegment.layout === l.id} label={l.name} onclick={() => (selSegment.layout = l.id)} /><span>{l.name}</span></div>
             {/each}
           </div>
           <Button size="sm" variant="ghost" onclick={() => take.segments.forEach((s) => (s.layout = selSegment.layout))}>Appliquer à toute la vidéo</Button>
@@ -214,6 +224,10 @@
           <p class="muted small" style="margin:0">Clique sur un passage de la timeline pour changer sa mise en page, ou sur un zoom pour le régler.</p>
         {/if}
 
+        <div class="sep"></div>
+
+        <div class="t-label">Rendu de la caméra</div>
+        <div><Group><LutPicker target={luts.studio} /></Group></div>
         <div class="sep"></div>
 
         <div class="t-label">Exporter</div>
@@ -230,6 +244,7 @@
           <Row label="Images/s"><Segmented size="sm" bind:value={fps} options={[{ value: 30, label: "30" }, { value: 60, label: "60" }]} /></Row>
           <Row label="Volume YouTube" hint="Normalise à −14 LUFS"><Toggle bind:checked={normalize} label="Normaliser le volume" /></Row>
         </Group>
+        {#if take.real}<p class="t-caption" style="margin:0">Prise réelle : l'export en MP4 arrive avec le moteur de rendu (Phase 7). Ici, l'export reste simulé.</p>{/if}
         <Button variant="primary" size="lg" icon="render" full disabled={!exportFormats.length} onclick={startExport}>
           Exporter {exportFormats.length > 1 ? `${exportFormats.length} formats` : ""}
         </Button>
@@ -277,8 +292,10 @@
   .shade { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--bg) 70%, transparent); pointer-events: none; }
   .trim { position: absolute; top: -1px; bottom: -1px; width: 10px; margin-left: -5px; background: var(--warn); border-radius: 4px; cursor: ew-resize; z-index: 3; }
   .trim::after { content: ""; position: absolute; left: 4px; top: 40%; height: 20%; width: 2px; background: rgba(0, 0, 0, 0.45); border-radius: 1px; }
-  .head { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--rec); z-index: 4; pointer-events: none; }
-  .head::before { content: ""; position: absolute; top: -2px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--rec); }
+  .head { position: absolute; top: -8px; bottom: -4px; width: 16px; margin-left: -8px; z-index: 4; cursor: ew-resize; touch-action: none; }
+  .head::after { content: ""; position: absolute; top: 6px; bottom: 0; left: 7px; width: 2px; background: var(--rec); }
+  .head::before { content: ""; position: absolute; top: 0; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--rec); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+  .head:hover::before { transform: scale(1.2); }
   .keys { margin: 0; }
   .panel { border-left: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; background: var(--bg); }
   .lays { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }

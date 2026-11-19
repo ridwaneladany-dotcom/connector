@@ -20,7 +20,7 @@
   </div>
 
   <div class="group">
-    <div class="r"><Icon name="cam" /><span class="grow">Webcam</span><Toggle bind:checked={webcam.enabled} label="Webcam" /></div>
+    <div class="r"><Icon name="cam" /><span class="grow">Webcam</span><Toggle checked={webcam.enabled} label="Webcam" onchange={(v) => webcam.setEnabled(v)} /></div>
     <div class="r"><Icon name="phone" /><span class="grow">{phone.status === "absent" ? "Aucun iPhone" : phone.name}</span>
       {#if phone.connected}<Status text={phone.real ? `${phone.latency} ms` : `${phone.battery} %`} />{:else}<Status kind="off" text={phone.statusLabel} />{/if}
     </div>

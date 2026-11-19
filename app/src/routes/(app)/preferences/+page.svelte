@@ -14,6 +14,7 @@
   import { library } from "$lib/sim/library.svelte";
   import { toasts } from "$lib/sim/toast.svelte";
   import { size } from "$lib/format";
+  import { journal } from "$lib/log.svelte";
 
   let editing = $state<string | null>(null);
   let captured = $state<string[]>([]);
@@ -122,9 +123,9 @@
 </Dialog>
 
 <Dialog bind:open={logOpen} title="Journal" width={640}>
-  <pre class="log mono">{logLines.join("\n")}</pre>
+  <pre class="log mono">{journal.text || "Rien à signaler pour l'instant."}</pre>
   {#snippet actions()}
-    <Button onclick={() => toasts.show("success", "Journal copié")}>Copier</Button>
+    <Button onclick={() => { navigator.clipboard.writeText(journal.text); toasts.show("success", "Journal copié"); }}>Copier</Button>
     <Button variant="primary" onclick={() => (logOpen = false)}>Fermer</Button>
   {/snippet}
 </Dialog>

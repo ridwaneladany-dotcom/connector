@@ -12,6 +12,8 @@
   import { prefs } from "$lib/sim/prefs.svelte";
   import { toasts } from "$lib/sim/toast.svelte";
   import { duration, size, relativeDate } from "$lib/format";
+  import { onMount } from "svelte";
+  onMount(() => { library.loadReal(); });
 
   let filter = $state<"tout" | "brut" | "rendu">("tout");
   let menuFor = $state<string | null>(null);
@@ -41,7 +43,7 @@
   {/snippet}
 
   <div class="disk">
-    <div class="row small"><Icon name="folder" size={14} /><span class="mono grow">{prefs.folder}</span><span class="muted">{size(library.freeSpace)} libres sur {size(library.totalSpace)}</span></div>
+    <div class="row small"><Icon name="folder" size={14} /><span class="mono grow">{library.folder || prefs.folder}</span><span class="muted">{size(library.freeSpace)} libres sur {size(library.totalSpace)}</span></div>
     <div class="bar"><i style="width:{(used / library.totalSpace) * 100}%"></i></div>
   </div>
 
@@ -55,7 +57,11 @@
         <article class="take">
           <button class="thumb" onclick={() => goto(`/editeur/${t.id}`)} aria-label="Ouvrir {t.title}">
             <div class="tw" class:v={t.format === "9:16"} class:sq={t.format === "1:1"}>
-              <Composition format={t.format} layout={t.segments[Math.min(1, t.segments.length - 1)].layout} still />
+              {#if t.real}
+                <Composition format={t.format} layout={t.segments[0].layout} still cameraSrc={t.media?.camera ?? null} screenSrc={t.media?.screen ?? null} time={Math.min(2, t.duration / 2)} offsets={{ camera: t.offsets?.camera ?? 0, screen: t.offsets?.screen ?? 0 }} />
+              {:else}
+                <Composition format={t.format} layout={t.segments[Math.min(1, t.segments.length - 1)].layout} still />
+              {/if}
             </div>
             <span class="dur mono">{duration(t.duration)}</span>
             <span class="fmt">{t.format}</span>
@@ -79,6 +85,7 @@
             </div>
           </div>
           <div class="tags">
+            {#if !t.real}<Pill>Exemple</Pill>{/if}
             {#if t.status === "rendu"}<Pill tone="blue"><Icon name="check" size={11} stroke={2.2} /> Exporté</Pill>
             {:else if t.status === "en-cours"}<Pill tone="warn">Export en cours</Pill>
             {:else}<Pill>Brut</Pill>{/if}

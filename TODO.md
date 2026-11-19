@@ -112,6 +112,31 @@
 - [ ] Session de test avec l'iPhone : orientation, zoom, qualité, latence mesurées
 - [ ] Connexion par câble USB (partage de connexion USB de l'iPhone) — nécessite le pilote « Appareils Apple »
 
+### 1.7 Retours de revue n°3 (19 nov. 2026)
+- [x] Orientation validée par Ridwane : avant et arrière, verticale et les deux horizontales, zooms 0,5 → 3
+- [x] Mode « qualité maximale » en direct retiré (latence trop forte)
+- [x] Cadrage centré marqué « Bientôt » (le vrai suivi arrive en Phase 3)
+- [x] ~~Master iPhone~~ testé puis abandonné (revue n°4) → le PC écrit le flux H.264 de l'iPhone sans ré-encodage, débit relevé pendant la prise `[F4.16]`
+- [x] Page iPhone : « Arrêter » coupe tout, bouton « Déconnecter », arrêt automatique quand Safari passe en arrière-plan
+- [x] Raccourcis système pendant la prise : Ctrl+K zoom à la souris, Ctrl+1…9 scènes, Ctrl+Maj+R arrêt
+- [x] Éditeur : chaque passage rejoue les réglages de sa scène (inversion, bulle placée à la main, fond)
+- [~] Studio réel : capture de l'écran et du micro du PC, enregistrées en pistes séparées `[F4.8]` — codé, test réel à faire
+- [~] Bibliothèque et éditeur branchés sur les vraies prises `[F6.1]` `[F6.2]` — codé, test réel à faire
+- [~] LUT : import `.cube`, préréglages, intensité, aperçu en direct (Studio + Webcam) `[F4.17]` `[F2.11]` — codé, test réel à faire
+
+### 1.8 Retours de revue n°5 (19 nov. 2026) — vers une app installable
+- [x] Cause de la panne iPhone : le relais Node plantait en supprimant une prise ouverte → **serveur intégré à l'app en Rust** (HTTPS iPhone, API des prises, page du certificat), aucune erreur ne l'arrête `[Phase 2]`
+- [x] Certificat serveur ré-signé au démarrage avec les IP actuelles (même autorité : pas de réinstallation sur l'iPhone)
+- [x] QR code avec la vraie adresse IP du PC
+- [x] Zoom : Ctrl+W (raccourci système pendant la prise) ou ajout des zooms au montage
+- [x] Éditeur : tête de lecture rouge déplaçable à la souris
+- [x] Studio : scènes réordonnables par glisser-déposer
+- [x] Audio réel : vrais micros, vrai niveau (zéro si micro coupé/débranché), gain, niveau auto, réduction du bruit, test 5 s avec réécoute ; le Studio enregistre ce micro traité
+- [x] Écran enregistré en H.264 MP4 à 16 Mb/s (VP9 en secours) ; journal de diagnostic (Préférences → Journal + connector.log)
+- [ ] Construire l'installeur et installer Connector (fin du localhost)
+- [ ] Caméra virtuelle alimentée par l'iPhone (« Connector Camera » montre encore la mire) `[Phase 3]`
+- [ ] Export MP4 final (moteur de rendu) `[Phase 7]`
+
 ⛳ **Validation :** tu testes l'app simulée, tu fais tes retours, on corrige jusqu'à ton feu vert.
 
 ---

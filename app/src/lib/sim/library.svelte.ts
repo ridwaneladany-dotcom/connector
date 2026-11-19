@@ -1,7 +1,7 @@
 // Bibliothèque de prises simulée (PRD F6).
-import type { Format, LayoutId } from "$lib/layouts";
+import type { Format, LayoutId, LayoutSettings } from "$lib/layouts";
 
-export interface Segment { id: number; start: number; end: number; layout: LayoutId }
+export interface Segment { id: number; start: number; end: number; layout: LayoutId; settings?: LayoutSettings; name?: string }
 export interface Zoom { id: number; start: number; end: number; x: number; y: number; factor: number }
 export interface Take {
   id: string;
@@ -17,6 +17,39 @@ export interface Take {
   zooms: Zoom[];
   tracks: { name: string; file: string; size: number }[];
   exports: { format: Format; file: string }[];
+  /** Prise réelle (fichiers sur le disque, via le relais) ; sinon exemple de démonstration. */
+  real?: boolean;
+  media?: { camera?: string; screen?: string; mic?: string };
+  offsets?: { camera: number; screen: number; mic: number };
+  cameraAudio?: boolean;
+}
+
+const API = "http://localhost:8080/api";
+const fileUrl = (take: string, file: string) => `${API}/file?take=${encodeURIComponent(take)}&file=${encodeURIComponent(file)}`;
+
+function fromMeta(m: any): Take {
+  const tracks = m.tracks ?? {};
+  const starts = Object.values(tracks).map((t: any) => t.startedAt).filter((x: any) => typeof x === "number") as number[];
+  const base = starts.length ? Math.min(...starts) : m.startedAt;
+  const off = (k: string) => (tracks[k]?.startedAt ? (tracks[k].startedAt - base) / 1000 : 0);
+  const files: { name: string; size: number }[] = m.files ?? [];
+  const has = (n: string) => files.some((f) => f.name === n && f.size > 0);
+  const duration = Math.max(1, m.duration ?? 1);
+  const scenes = [...(m.timeline?.scenes ?? [])].sort((a: any, b: any) => a.t - b.t);
+  const segments = (scenes.length ? scenes : [{ t: 0, layout: "bulle" }]).map((sc: any, i: number, arr: any[]) => ({
+    id: ++nextId, start: Math.max(0, sc.t), end: arr[i + 1]?.t ?? duration, layout: sc.layout, settings: sc.settings, name: sc.name,
+  }));
+  const zooms = (m.timeline?.zooms ?? []).map((z: any) => ({ id: ++nextId, start: z.start, end: z.end, x: z.x, y: z.y, factor: z.factor }));
+  const names: Record<string, string> = { camera: "Caméra (iPhone)", ecran: "Écran", micro: "Micro" };
+  const fileOf = (k: string) => (tracks[k]?.file as string | undefined) ?? files.find((f) => f.name.startsWith(k + "."))?.name;
+  return {
+    id: m.id, title: m.title ?? m.id, date: new Date(m.startedAt ?? Date.now()), duration, size: files.reduce((a, f) => a + f.size, 0),
+    format: (m.format ?? "16:9") as Format, status: m.status ?? "brut", trimStart: 0, trimEnd: duration, segments, zooms,
+    tracks: files.map((f) => ({ name: names[f.name.split(".")[0]] ?? f.name, file: f.name, size: f.size })), exports: [], real: true,
+    media: Object.fromEntries((["camera", "ecran", "micro"] as const).map((k) => { const f = fileOf(k); return [k === "ecran" ? "screen" : k === "micro" ? "mic" : "camera", f && has(f) ? fileUrl(m.id, f) : undefined]; })),
+    offsets: { camera: off("camera"), screen: off("ecran"), mic: off("micro") },
+    cameraAudio: false,
+  };
 }
 
 let nextId = 100;
@@ -56,6 +89,17 @@ class Library {
 
   get(id: string) { return this.takes.find((t) => t.id === id); }
 
+  /** Charge les vraies prises (dossier recordings/ via le relais) et les place avant les exemples. */
+  async loadReal() {
+    try {
+      const d = await (await fetch(`${API}/takes`)).json();
+      const real = (d.takes ?? []).map(fromMeta);
+      this.takes = [...real, ...this.takes.filter((t) => !t.real)];
+      this.folder = d.dir;
+    } catch {}
+  }
+  folder = $state("");
+
   addFromStudio(p: { duration: number; format: Format; layout: LayoutId; changes: { t: number; layout: LayoutId }[]; zooms: number }): Take {
     const take = makeTake(`Prise du ${new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`, 0, new Date().getHours(), p.duration, p.format, "brut", [p.layout], 0);
     if (p.changes.length) {
@@ -69,6 +113,7 @@ class Library {
 
   remove(id: string) {
     const t = this.get(id);
+    if (t?.real) fetch(`${API}/take?take=${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
     this.takes = this.takes.filter((x) => x.id !== id);
     if (t) this.freeSpace += t.size;
   }

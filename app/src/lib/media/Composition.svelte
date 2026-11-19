@@ -4,14 +4,18 @@
   import { computeFrame, backgroundCss, FORMATS, defaultSettings, type Format, type LayoutId, type LayoutSettings } from "$lib/layouts";
   import LiveCamera from "./LiveCamera.svelte";
   import ScreenMock from "./ScreenMock.svelte";
+  import SyncedVideo from "./SyncedVideo.svelte";
+  import type { Lut } from "$lib/lut/lut.svelte";
 
   let {
     format = "16:9", layout = "bulle", settings = defaultSettings, zoom = null, cursor = null, still = false,
     editable = false, output = true, centerStage = false, live = false,
+    screenStream = null, screenSrc = null, cameraSrc = null, time = 0, playing = false, offsets = { camera: 0, screen: 0 }, cameraAudio = false, lut = null, lutIntensity = 1,
     oncontextmenu, onmousemove, onmovecam, onswap,
   }: {
     format?: Format; layout?: LayoutId; settings?: LayoutSettings; zoom?: { active: boolean; x: number; y: number; factor: number } | null;
     cursor?: { x: number; y: number } | null; still?: boolean; editable?: boolean; output?: boolean; centerStage?: boolean; live?: boolean;
+    screenStream?: MediaStream | null; screenSrc?: string | null; cameraSrc?: string | null; time?: number; playing?: boolean; offsets?: { camera: number; screen: number }; cameraAudio?: boolean; lut?: Lut | null; lutIntensity?: number;
     oncontextmenu?: (e: MouseEvent, x: number, y: number) => void; onmousemove?: (x: number, y: number) => void;
     onmovecam?: (pos: { x: number; y: number }) => void; onswap?: () => void;
   } = $props();
@@ -71,14 +75,22 @@
     oncontextmenu={(e) => { if (!oncontextmenu) return; e.preventDefault(); const p = rel(e, screenEl!); oncontextmenu(e, p.x, p.y); }}
     onmousemove={(e) => { if (onmousemove) { const p = rel(e, screenEl!); onmousemove(p.x, p.y); } }}>
     <div class="zoomer" style="transform-origin:{pct(zoom?.x ?? 0.5)} {pct(zoom?.y ?? 0.5)}; transform:scale({zoom?.active ? zoom.factor : 1})">
-      <ScreenMock {cursor} />
+      {#if screenStream || screenSrc}
+        <SyncedVideo stream={screenStream} src={screenSrc} {time} {playing} offset={offsets.screen} fit="contain" />
+      {:else}
+        <ScreenMock {cursor} />
+      {/if}
     </div>
   </div>
   <div class="box cam" class:hidden={!frame.cam.visible} class:round={frame.camRound} class:ring={settings.border && layout === "bulle"} class:shadow={settings.shadow}
     class:grab={editable} role="presentation" title={editable ? (layout === "bulle" ? "Glisse pour placer la caméra" : "Glisse de l'autre côté pour inverser") : undefined}
     style="left:{pct(frame.cam.x)};top:{pct(frame.cam.y)};width:{pct(frame.cam.w)};height:{pct(frame.cam.h)}"
     onpointerdown={startDrag}>
-    <LiveCamera {output} {centerStage} {live} />
+    {#if cameraSrc}
+      <SyncedVideo src={cameraSrc} {time} {playing} offset={offsets.camera} muted={!cameraAudio} {lut} {lutIntensity} />
+    {:else}
+      <LiveCamera {output} {centerStage} {live} {lut} {lutIntensity} />
+    {/if}
   </div>
   {#if ghost}
     <div class="ghost" style="left:{pct(ghost.x < 0.5 ? 0.02 : 0.5)};width:48%"></div>
