@@ -136,7 +136,10 @@ Chaque exigence a un identifiant repris dans `TODO.md`. Priorité : **P0** indis
 | F2.1 | Une caméra **« Connector Camera »** apparaît dans Windows et dans Meet, Teams, Zoom, Discord. | P0 |
 | F2.2 | Elle diffuse l'image de l'iPhone en **1080p 30 i/s** (720p en option) avec une latence de bout en bout **< 150 ms**. | P0 |
 | F2.3 | Quand l'iPhone est déconnecté, la caméra diffuse une **image d'attente** sobre (logo + « Caméra en pause ») au lieu d'un écran noir ou d'une erreur. | P0 |
-| F2.4 | Réglages : objectif **1× / 0,5×**, résolution, **effet miroir** (aperçu local uniquement), recadrage / zoom numérique, rotation. | P0 |
+| F2.4 | Réglages : objectif **1× / 0,5× / avant**, résolution, recadrage / zoom numérique, rotation. | P0 |
+| F2.4b | **Miroir automatique** : l'aperçu dans Connector est en miroir quand la caméra avant est utilisée (comme un miroir), jamais pour la caméra arrière. L'image envoyée aux apps d'appel et enregistrée n'est **jamais** en miroir (texte lisible, gauche/droite réelles). L'image n'est **jamais déformée** : recadrage ou bandes, jamais d'étirement. | P0 |
+| F2.4c | **Aperçu réel** : l'écran Webcam affiche le flux vivant de l'iPhone (latence, i/s) pour vérifier d'un coup d'œil que tout marche. | P0 |
+| F2.10 | **Cadrage centré** (suivi du visage) : l'image est recadrée et suit le visage quand on bouge, avec un mouvement lissé, comme le « Cadre centré » d'Apple. Détection via l'API Windows `FaceDetector` sur les images décodées. Réglages : activé, intensité du zoom. Disponible en Webcam et en Studio. | P1 |
 | F2.5 | Réglages d'image transmis à l'iPhone quand Safari le permet : exposition, balance des blancs, verrouillage de la mise au point. | P2 |
 | F2.6 | L'app vit dans la **barre des tâches** (icône + menu : interrupteur Webcam, état iPhone, Ouvrir le Studio, Quitter). Fermer la fenêtre ne coupe pas la webcam. | P0 |
 | F2.7 | Option **Lancer au démarrage de Windows** (réduit dans la barre des tâches). | P1 |
@@ -164,7 +167,10 @@ Chaque exigence a un identifiant repris dans `TODO.md`. Priorité : **P0** indis
 | F4.1 | **Sources** : un écran entier, une fenêtre, ou une zone ; prise en charge de plusieurs écrans. | P0 (écran) · P1 (fenêtre, zone) |
 | F4.2 | **Formats** : 16:9, 9:16, 1:1 (choisis avant ou après l'enregistrement). | P0 |
 | F4.3 | **Mises en page prédéfinies** : Bulle · Moitié/moitié · Écran large + toi · Toi en grand (écran en rappel) · Écran seul · Toi seul. Chaque format a sa déclinaison (ex. 9:16 = écran en haut, toi en bas). | P0 |
-| F4.4 | Réglages de mise en page : taille, position (coin ou glisser), forme de la bulle (rond / carré arrondi), marges, ombre, contour, couleur de fond. Modèles sauvegardables. | P1 |
+| F4.4 | Réglages de mise en page : taille, forme de la bulle (rond / carré arrondi), marges, ombre, contour. Modèles sauvegardables. | P1 |
+| F4.4b | **Placement libre** : la caméra (bulle) se déplace à la souris n'importe où sur l'aperçu, avec aimantation douce aux coins et aux bords. **Inverser** échange les côtés dans les mises en page à deux blocs (moi à gauche ou à droite). | P0 |
+| F4.4c | **Fond** : couleurs (noir, gris, blanc, bleu WANE) ou **image importée** (PNG/JPG), visible autour de l'écran grâce aux marges. | P0 |
+| F4.13 | **Scènes** (façon OBS) : une scène = une mise en page + ses réglages (bulle, fond, inversion). Barre de scènes sous l'aperçu, bascule d'un clic ou par raccourci (Ctrl+Maj+1…9) pendant la prise, transition animée. Scènes renommables, ajout/suppression ; chaque bascule est notée dans la timeline. | P0 |
 | F4.5 | **Aperçu en direct** de la composition dans l'app, fluide (≥ 24 i/s) sans dégrader l'enregistrement. | P0 |
 | F4.6 | **Compte à rebours** (3 s), **pause / reprise**, arrêt, chrono, vumètre. | P0 |
 | F4.7 | **Raccourcis globaux** : démarrer/arrêter, pause, changer de mise en page (1–6) pendant la prise. Chaque changement est noté dans la timeline. | P0 (démarrer/arrêter) · P1 (mise en page) |
@@ -173,6 +179,14 @@ Chaque exigence a un identifiant repris dans `TODO.md`. Priorité : **P0** indis
 | F4.10 | **Espace disque** : estimation affichée avant la prise, alerte sous 5 Go libres, arrêt propre sous 1 Go. | P0 |
 | F4.11 | L'enregistrement continue si l'iPhone décroche brièvement (images d'attente insérées, reprise auto). | P1 |
 | F4.12 | La fenêtre de Connector peut être **exclue de la capture** (pour ne pas se filmer en train de régler l'app). | P1 |
+
+### F4b — Prompteur
+
+| ID | Exigence | Prio |
+|---|---|---|
+| F4b.1 | **Prompteur** : coller ou écrire son texte, défilement automatique à vitesse réglable, taille du texte, miroir horizontal optionnel. | P0 |
+| F4b.2 | Affiché dans une petite fenêtre toujours au premier plan, placée près de la caméra, **exclue de la capture** d'écran (`WDA_EXCLUDEFROMCAPTURE`). | P0 |
+| F4b.3 | Démarre avec l'enregistrement ; pause / reprise / vitesse au clavier ; plusieurs textes mémorisés. | P1 |
 
 ### F5 — Zoom au clic et curseur
 
@@ -222,7 +236,7 @@ Chaque exigence a un identifiant repris dans `TODO.md`. Priorité : **P0** indis
 
 | ID | Exigence | Prio |
 |---|---|---|
-| F9.1 | **Prompteur** : texte défilant dans une petite fenêtre exclue de la capture, vitesse réglable, pilotable au clavier. | P2 |
+
 | F9.2 | **Flou / remplacement d'arrière-plan** de la caméra, calculé au rendu (modèle de segmentation léger). | P2 |
 | F9.3 | **Sous-titres automatiques** au rendu (whisper.cpp, hors ligne, français), incrustés ou en fichier `.srt`. | P2 |
 | F9.4 | **Connexion USB** de l'iPhone (via le service Apple Mobile Device) quand le Wi-Fi est mauvais. | P2 |

@@ -12,6 +12,12 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["tools/spike-relay/server.mjs"],
       "port": 8080
+    },
+    {
+      "name": "app-ui",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "app", "run", "dev"],
+      "port": 1420
     }
   ]
 }

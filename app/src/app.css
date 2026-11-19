@@ -1,0 +1,128 @@
+/* ==========================================================================
+   Connector — jetons de design (source : brand.md §4–6)
+   Thème : suit Windows par défaut ; data-theme="light|dark" force un thème.
+   ========================================================================== */
+:root {
+  --blue: #0052ff;
+  --blue-hover: #0047dd;
+  --blue-press: #003bb8;
+  --blue-soft: #b8cfff;
+  --rec: #ff3b30;
+  --warn: #ff9f0a;
+  --ok: #34c759; /* « connecté / prêt » uniquement (vert système Apple) */
+
+  --font: "Inter Variable", "Inter", system-ui, "Segoe UI Variable", "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+
+  --r-sm: 6px;
+  --r: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --ease: cubic-bezier(0.25, 0.8, 0.25, 1);
+
+  /* clair */
+  --bg: #ffffff;
+  --bg-2: #f5f5f7;
+  --bg-3: #ededf0;
+  --surface: #ffffff;
+  --surface-2: #f5f5f7;
+  --line: #e3e3e8;
+  --line-strong: #d1d1d8;
+  --txt: #141416;
+  --txt-2: #5b5b66;
+  --txt-3: #8e8e99;
+  --blue-text: #0052ff;
+  --blue-tint: #edf2fd;
+  --seg-on: #ffffff;
+  --chrome: rgba(245, 245, 247, 0.72); /* barre latérale / titre au-dessus du Mica */
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.08), 0 24px 60px rgba(0, 0, 0, 0.18);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #000000;
+    --bg-2: #0f0f11;
+    --bg-3: #1c1c1f;
+    --surface: #141416;
+    --surface-2: #1c1c1f;
+    --line: #2a2a30;
+    --line-strong: #3a3a42;
+    --txt: #fcfcfd;
+    --txt-2: #a8a8b3;
+    --txt-3: #6e6e7a;
+    --blue-text: #5c8dff;
+    --blue-tint: rgba(0, 82, 255, 0.18);
+    --seg-on: #3a3a42;
+    --chrome: rgba(15, 15, 17, 0.62);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.5);
+    --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.5), 0 24px 60px rgba(0, 0, 0, 0.6);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #000000;
+  --bg-2: #0f0f11;
+  --bg-3: #1c1c1f;
+  --surface: #141416;
+  --surface-2: #1c1c1f;
+  --line: #2a2a30;
+  --line-strong: #3a3a42;
+  --txt: #fcfcfd;
+  --txt-2: #a8a8b3;
+  --txt-3: #6e6e7a;
+  --blue-text: #5c8dff;
+  --blue-tint: rgba(0, 82, 255, 0.18);
+  --seg-on: #3a3a42;
+  --chrome: rgba(15, 15, 17, 0.62);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.5), 0 24px 60px rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent; /* laisse voir le Mica de Windows 11 */
+  color: var(--txt);
+  font: 13px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
+  user-select: none;
+  cursor: default;
+}
+input, textarea, select, button { font: inherit; color: inherit; }
+input[type="text"], textarea { user-select: text; }
+a { color: var(--blue-text); text-decoration: none; }
+h1, h2, h3, h4 { margin: 0; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+::selection { background: var(--blue); color: #fff; }
+
+/* barres de défilement discrètes */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* typographie (brand.md §5) */
+.t-large { font-size: 26px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; }
+.t-title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.t-head { font-size: 13px; font-weight: 600; }
+.t-caption { font-size: 11px; color: var(--txt-2); }
+.t-label { font-size: 11px; font-weight: 600; color: var(--txt-3); letter-spacing: 0.02em; text-transform: uppercase; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--txt-2); }
+.dim { color: var(--txt-3); }
+.small { font-size: 12px; }
+
+/* utilitaires de mise en page */
+.row { display: flex; align-items: center; gap: 10px; }
+.col { display: flex; flex-direction: column; gap: 10px; }
+.grow { flex: 1; min-width: 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

@@ -1,12 +1,24 @@
-// Preuve B — côté iPhone : caméra -> WebCodecs H.264 (Annex B) -> WebSocket.
+// Page iPhone de Connector : caméra -> WebCodecs H.264 (Annex B) -> WebSocket vers le PC.
 // Paquet binaire : [u8 type=1][u8 flags(1=clé)][f64 captureServeurMs][f64 timestampUs][données H.264]
+//
+// Règles :
+// - L'image suit l'orientation réelle du téléphone : si les dimensions des images changent
+//   (téléphone tourné), l'encodeur est reconfiguré → jamais d'image écrasée ou déformée.
+// - Zoom continu 0,5× → 3× : zoom natif de l'iPhone quand Safari le permet (caméra « Dual Wide »),
+//   sinon changement d'objectif + recadrage numérique fait côté PC (signalé dans la config).
+// - L'aperçu sur l'iPhone est en miroir pour la caméra avant (comme l'appli Appareil photo) ;
+//   le flux envoyé, lui, n'est jamais en miroir.
 
 const $ = (id) => document.getElementById(id);
-const video = $("v"), st = $("st"), statsEl = $("stats"), errEl = $("err"), go = $("go");
+const video = $("v"), st = $("st"), statsEl = $("stats"), errEl = $("err"), go = $("go"), zoomOut = $("zoomval");
 
-let ws, stream, encoder, running = false, clockOffset = 0, bestRtt = Infinity;
+let ws, stream, encoder, running = false, clockOffset = 0, bestRtt = Infinity, failures = 0;
 let forceKey = true, frameCount = 0, sentBytes = 0, dropped = 0, lastStats = performance.now(), wakeLock = null;
-let lens = "wide", res = 1080;
+let facing = "back", res = 1080, zoom = 1;
+let qmode = localStorage.getItem("connector.qmode") || "equilibre"; // "equilibre" (appels) | "max" (Studio)
+let device = { label: "", native: false, min: 1, max: 1, base: 1, multi: false };
+let camList = ""; // base : facteur réel quand zoom matériel = 1 (0,5 pour Dual Wide)
+let encConfig = null, reconfiguring = false;
 
 function setStatus(text, cls) { st.textContent = text; st.className = "status " + (cls || ""); }
 function showError(msg) { errEl.textContent = msg; }
@@ -15,58 +27,145 @@ function showError(msg) { errEl.textContent = msg; }
 function connect() {
   ws = new WebSocket(`wss://${location.host}/ws?role=phone`);
   ws.binaryType = "arraybuffer";
-  ws.onopen = () => { setStatus(running ? "En direct" : "Connecté", running ? "live" : "ok"); syncClock(); if (running) sendConfig(); };
-  ws.onclose = () => { setStatus("Reconnexion…"); setTimeout(connect, 1000); };
+  ws.onopen = () => { failures = 0; showError(""); setStatus(running ? "En direct" : "Connecté", running ? "live" : "ok"); syncClock(); if (running) sendConfig(); };
+  ws.onclose = () => {
+    failures++;
+    setStatus(failures > 3 ? "PC introuvable" : "Reconnexion…");
+    if (failures === 4) showError("Connector ne répond pas. Vérifie que l'iPhone est sur le même Wi-Fi que le PC et que Connector est ouvert.");
+    setTimeout(connect, Math.min(5000, 1000 * failures));
+  };
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.t === "pong") {
       const now = performance.now(), rtt = now - msg.c;
       if (rtt < bestRtt + 2) { bestRtt = Math.min(bestRtt, rtt); clockOffset = msg.s - (msg.c + rtt / 2); }
     } else if (msg.t === "keyframe") forceKey = true;
-    else if (msg.t === "lens") { lens = msg.v; if (running) restart(); }
+    else if (msg.t === "zoom") setZoom(+msg.v);
+    else if (msg.t === "facing") setFacing(msg.v);
+    else if (msg.t === "quality") setQuality(msg.v);
+    else if (msg.t === "lens") { // compatibilité : wide / ultra / front
+      if (msg.v === "front") setFacing("front"); else { if (facing !== "back") setFacing("back"); setZoom(msg.v === "ultra" ? 0.5 : 1); }
+    }
   };
 }
+let syncTimer = null;
 function syncClock() {
   let n = 0;
   const tick = () => { if (ws.readyState !== 1) return; ws.send(JSON.stringify({ t: "ping", c: performance.now() })); if (++n < 20) setTimeout(tick, 100); };
   tick();
-  setInterval(() => { if (ws.readyState === 1) { bestRtt += 5; ws.send(JSON.stringify({ t: "ping", c: performance.now() })); } }, 2000);
+  clearInterval(syncTimer);
+  syncTimer = setInterval(() => { if (ws.readyState === 1) { bestRtt += 5; ws.send(JSON.stringify({ t: "ping", c: performance.now() })); } }, 2000);
 }
 const serverTime = (perfMs) => perfMs + clockOffset;
 
 // ---------- caméra ----------
-async function pickDevice() {
-  const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
-  if (lens === "front") return devs.find((d) => /front|avant/i.test(d.label))?.deviceId;
-  const back = devs.filter((d) => /back|arrière|arriere/i.test(d.label));
-  if (lens === "ultra") return back.find((d) => /ultra/i.test(d.label))?.deviceId;
-  return back.find((d) => !/ultra|tele|télé|dual|triple/i.test(d.label))?.deviceId;
+async function listCams() {
+  return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
 }
+/** Choisit l'appareil : à l'arrière, la caméra « Dual Wide » / « Triple » permet un zoom continu 0,5× → … */
+async function pickDevice(wantUltra) {
+  const cams = await listCams();
+  if (facing === "front") return { cam: cams.find((d) => /front|avant/i.test(d.label)), base: 1 };
+  const back = cams.filter((d) => /back|arrière|arriere/i.test(d.label));
+  const multi = back.find((d) => /dual wide|triple|double/i.test(d.label));
+  if (multi) return { cam: multi, base: 0.5, multi: true };
+  const ultra = back.find((d) => /ultra/i.test(d.label) && !/double|dual|triple/i.test(d.label));
+  const wide = back.find((d) => !/ultra|tele|télé|dual|triple|double/i.test(d.label));
+  return wantUltra && ultra ? { cam: ultra, base: 0.5 } : { cam: wide ?? back[0], base: 1 };
+}
+
 async function openCamera() {
-  const h = res, w = res === 1080 ? 1920 : 1280;
-  // premier appel : déclenche l'autorisation pour obtenir les libellés
-  if (!stream) stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-  const id = await pickDevice();
+  // Qualité max : capture 4K, réduite à la sortie → image plus nette (sur-échantillonnage)
+  const long = qmode === "max" ? 3840 : res === 1080 ? 1920 : 1280, short = qmode === "max" ? 2160 : res;
+  if (!stream) stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing === "front" ? "user" : "environment" }, audio: false });
+  const pick = await pickDevice(zoom < 1);
   stream.getTracks().forEach((t) => t.stop());
   stream = await navigator.mediaDevices.getUserMedia({
     audio: false,
-    video: { ...(id ? { deviceId: { exact: id } } : { facingMode: lens === "front" ? "user" : "environment" }), width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30, max: 30 } },
+    video: {
+      ...(pick.cam ? { deviceId: { exact: pick.cam.deviceId } } : { facingMode: facing === "front" ? "user" : "environment" }),
+      // pas de contrainte d'orientation : Safari livre l'image dans le sens réel du téléphone
+      width: { ideal: long }, height: { ideal: short }, frameRate: { ideal: 30, max: 30 },
+    },
   });
+  const track = stream.getVideoTracks()[0];
+  const caps = track.getCapabilities?.() ?? {};
+  const zmin = caps.zoom?.min ?? 1;
+  // La caméra « double/triple » de Safari exprime son zoom en facteurs utilisateur (0,5 → 10) : pas de conversion.
+  device = { label: track.label, native: !!caps.zoom, min: zmin, max: caps.zoom?.max ?? 1, base: zmin < 1 ? 1 : pick.base, multi: !!pick.multi };
+  camList = (await listCams()).map((d) => d.label).join(" | ");
   video.srcObject = stream;
+  video.classList.toggle("mirror", facing === "front");
   await video.play();
-  return stream.getVideoTracks()[0].getSettings();
+  await applyZoom();
+  return track.getSettings();
+}
+
+/** Zoom : natif si possible, sinon le reste est fait par recadrage côté PC (champ `digital` de la config). */
+let digital = 1;
+async function applyZoom() {
+  const track = stream?.getVideoTracks()[0];
+  if (!track) return;
+  if (device.native) {
+    const hw = Math.min(device.max, Math.max(device.min, zoom / device.base));
+    try { await track.applyConstraints({ advanced: [{ zoom: hw }] }); } catch {}
+    digital = Math.max(1, zoom / (hw * device.base));
+  } else {
+    digital = Math.max(1, zoom / device.base);
+  }
+  zoomOut.textContent = `${zoom.toFixed(1).replace(".", ",").replace(",0", "")}×`;
+  document.querySelectorAll("#zooms button").forEach((b) => b.classList.toggle("on", Math.abs(+b.dataset.v - zoom) < 0.05));
+  $("zoomslider").value = zoom;
+  sendConfig(false);
+}
+async function setZoom(z) {
+  const prev = zoom;
+  zoom = Math.min(3, Math.max(facing === "front" ? 1 : 0.5, z));
+  // passer sous / au-dessus de 1× change d'objectif, sauf si la caméra « double / triple » couvre tout
+  if (running && facing === "back" && !device.multi && (prev < 1) !== (zoom < 1)) return restart();
+  await applyZoom();
+}
+async function setQuality(q) {
+  if (q !== "max" && q !== "equilibre" || q === qmode) return;
+  qmode = q; localStorage.setItem("connector.qmode", q);
+  document.querySelectorAll("#qmode button").forEach((b) => b.classList.toggle("on", b.dataset.v === qmode));
+  if (running) await restart();
+}
+async function setFacing(f) {
+  if (f === facing) return;
+  facing = f;
+  if (f === "front" && zoom < 1) zoom = 1;
+  document.querySelectorAll("#facing button").forEach((b) => b.classList.toggle("on", b.dataset.v === facing));
+  if (running) await restart();
 }
 
 // ---------- encodeur ----------
-let encConfig;
-async function makeEncoder(width, height) {
-  const base = { width, height, bitrate: height >= 1080 ? 8_000_000 : 4_000_000, framerate: 30, latencyMode: "realtime", hardwareAcceleration: "prefer-hardware", avc: { format: "annexb" } };
+// Safari dépasse la consigne d'environ ×1,8 : 6 Mb/s demandés ≈ 10–11 Mb/s réels en 1080p.
+// `quality` (0,35 → 1) baisse automatiquement quand le Wi-Fi sature, puis remonte.
+let quality = 1, dropsThisSecond = 0, calmSeconds = 0;
+function bitrateFor(w, h) {
+  const px = w * h;
+  const base = px >= 1920 * 1080 ? (qmode === "max" ? 14_000_000 : 9_000_000) : px >= 1280 * 720 ? 5_000_000 : 2_500_000;
+  return Math.round(base * quality);
+}
+setInterval(() => {
+  if (!running || !encConfig) return;
+  if (dropsThisSecond > 2 && quality > 0.36) { quality = Math.max(0.35, quality * 0.75); calmSeconds = 0; configureFor(encConfig.width, encConfig.height); }
+  else if (dropsThisSecond === 0 && ++calmSeconds >= 6 && quality < 1) { quality = Math.min(1, quality * 1.12); calmSeconds = 0; configureFor(encConfig.width, encConfig.height); }
+  dropsThisSecond = 0;
+}, 1000);
+
+async function pickConfig(width, height) {
+  const base = { width, height, bitrate: bitrateFor(width, height), bitrateMode: "variable", framerate: 30, latencyMode: qmode === "max" ? "quality" : "realtime", hardwareAcceleration: "prefer-hardware", avc: { format: "annexb" } };
   for (const codec of ["avc1.640028", "avc1.4D0028", "avc1.42E028"]) {
     const cfg = { ...base, codec };
     const sup = await VideoEncoder.isConfigSupported(cfg).catch(() => ({ supported: false }));
-    if (sup.supported) { encConfig = cfg; break; }
+    if (sup.supported) return cfg;
   }
-  if (!encConfig) throw new Error("Aucune configuration H.264 supportée par cet appareil.");
+  throw new Error("Aucune configuration H.264 supportée par cet appareil.");
+}
+
+function makeEncoder() {
   encoder = new VideoEncoder({
     output: (chunk) => {
       if (ws?.readyState !== 1) return;
@@ -77,38 +176,139 @@ async function makeEncoder(width, height) {
       chunk.copyTo(new Uint8Array(buf, head));
       ws.send(buf); sentBytes += buf.byteLength;
     },
-    error: (e) => showError("Encodeur : " + e.message),
+    error: (e) => { showError("Encodeur : " + e.message); encConfig = null; },
   });
-  encoder.configure(encConfig);
-  sendConfig();
 }
-function sendConfig() {
-  if (ws?.readyState === 1 && encConfig) ws.send(JSON.stringify({ t: "config", codec: encConfig.codec, width: encConfig.width, height: encConfig.height, ua: navigator.userAgent }));
-  forceKey = true;
+
+/** (Re)configure l'encodeur aux dimensions réelles des images reçues. */
+async function configureFor(w, h) {
+  reconfiguring = true;
+  try {
+    const cfg = await pickConfig(w, h);
+    if (!encoder || encoder.state === "closed") makeEncoder();
+    encoder.configure(cfg);
+    encConfig = cfg;
+    sendConfig();
+  } finally { reconfiguring = false; }
+}
+
+function sendConfig(key = true) {
+  if (ws?.readyState === 1 && encConfig) ws.send(JSON.stringify({
+    t: "config", codec: encConfig.codec, width: encConfig.width, height: encConfig.height,
+    facing, zoom, digital, native: device.native, quality, qmode, device: device.label, raw: rawInfo + " · " + uprightMode, cams: camList, zmin: device.min, zmax: device.max, ua: navigator.userAgent,
+  }));
+  if (key) forceKey = true;
 }
 
 // ---------- boucle d'images ----------
 const captureTimes = new Map();
-function encodeFrame(frame, capturePerfMs) {
-  const tooBusy = encoder.encodeQueueSize > 2 || (ws?.bufferedAmount ?? 0) > 1_500_000;
-  if (tooBusy || ws?.readyState !== 1) { dropped++; forceKey = true; frame.close(); return; }
+let rotCanvas = null;
+/** Si l'image porte une rotation / un retournement (métadonnées WebCodecs), on l'applique aux pixels :
+ *  l'encodeur H.264 ignore ces métadonnées, sinon l'image arriverait couchée ou en miroir sur le PC. */
+let rawInfo = "";
+function normalize(frame) {
+  const rot = ((frame.rotation ?? 0) % 360 + 360) % 360, flip = !!frame.flip;
+  rawInfo = `brut ${frame.codedWidth}×${frame.codedHeight} aff ${frame.displayWidth}×${frame.displayHeight} rot ${frame.rotation ?? "-"} flip ${frame.flip ?? "-"}`;
+  if (!rot && !flip) return frame;
+  const sw = frame.displayWidth, sh = frame.displayHeight;
+  const w = rot === 90 || rot === 270 ? sh : sw, h = rot === 90 || rot === 270 ? sw : sh;
+  rotCanvas ??= new OffscreenCanvas(w, h);
+  if (rotCanvas.width !== w || rotCanvas.height !== h) { rotCanvas.width = w; rotCanvas.height = h; }
+  const ctx = rotCanvas.getContext("2d");
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate((rot * Math.PI) / 180);
+  if (flip) ctx.scale(-1, 1);
+  ctx.drawImage(frame, -sw / 2, -sh / 2, sw, sh);
+  const out = new VideoFrame(rotCanvas, { timestamp: frame.timestamp });
+  frame.close();
+  return out;
+}
+function encodeFrame(raw, capturePerfMs) {
+  const frame = normalize(raw);
+  const w = frame.displayWidth, h = frame.displayHeight;
+  // téléphone tourné (ou première image) : on reconfigure, sans jamais étirer l'image
+  if (!encConfig || encConfig.width !== w || encConfig.height !== h) {
+    frame.close();
+    if (!reconfiguring) configureFor(w, h);
+    return;
+  }
+  // file d'attente réseau bornée à ~120 ms : au-delà, on jette l'image plutôt que d'accumuler du retard
+  const maxBacklog = Math.max(120_000, (encConfig.bitrate / 8) * 1.8 * 0.12);
+  const tooBusy = encoder.encodeQueueSize > 2 || (ws?.bufferedAmount ?? 0) > maxBacklog;
+  if (tooBusy || ws?.readyState !== 1) { dropped++; dropsThisSecond++; forceKey = true; frame.close(); return; }
   captureTimes.set(frame.timestamp, serverTime(capturePerfMs));
   const key = forceKey || frameCount % 60 === 0;
   encoder.encode(frame, { keyFrame: key });
   forceKey = false; frameCount++;
   frame.close();
 }
+/** Orientation physique du téléphone (degrés, sens horaire depuis le portrait), lue sur l'accéléromètre :
+ *  fonctionne même avec le verrouillage de rotation activé, comme l'appli Appareil photo. */
+let deviceAngle = null, lastG = "";
+function onMotion(e) {
+  const g = e.accelerationIncludingGravity; if (!g || g.x == null) return;
+  const ax = Math.abs(g.x), ay = Math.abs(g.y);
+  if (Math.max(ax, ay) < 5.5) return; // téléphone presque à plat : on garde la dernière orientation
+  const a = ay > ax ? (g.y < 0 ? 0 : 180) : (g.x > 0 ? 270 : 90); // axe x : sens inverse sur iOS (vérifié en test réel)
+  lastG = `g ${g.x.toFixed(1)}/${g.y.toFixed(1)}`;
+  if (Math.max(ax, ay) - Math.min(ax, ay) > 2.5 || deviceAngle === null) deviceAngle = a; // hystérésis
+}
+async function enableMotion() {
+  try {
+    if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+      if ((await DeviceMotionEvent.requestPermission()) !== "granted") return;
+    }
+    window.addEventListener("devicemotion", onMotion);
+  } catch {}
+}
+/** Orientation de l'interface (degrés, sens horaire) */
+function uiAngle() {
+  const wo = typeof window.orientation === "number" ? window.orientation : -(screen.orientation?.angle ?? 0);
+  return ((360 - wo) % 360 + 360) % 360;
+}
+
+/** Safari (iOS) : `new VideoFrame(video)` donne l'image dans le sens du capteur (paysage) sans métadonnée,
+ *  alors que `drawImage(video)` la dessine dans le sens de l'interface. On dessine donc la vidéo sur un
+ *  canvas, puis on ajoute la rotation entre l'interface et l'orientation physique (verrouillage de rotation). */
+let upCanvas = null, upCtx = null, uprightMode = "";
+function uprightFrame(ts) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const extra = ((deviceAngle ?? uiAngle()) - uiAngle() + 360) % 360;
+  // Caméra arrière, constaté en test réel (Google Doc filmé) : Safari la dessine en miroir gauche/droite.
+  // On corrige à la source, avant la rotation → juste en portrait comme en paysage.
+  const mirrorX = facing === "back";
+  const swap = extra === 90 || extra === 270;
+  const rw = swap ? vh : vw, rh = swap ? vw : vh; // dimensions une fois tournée
+  // sortie : côté long limité à 1920 (ou 1280 en 720p) — la capture 4K est réduite ici
+  const maxLong = res === 1080 ? 1920 : 1280;
+  const k = Math.min(1, maxLong / Math.max(rw, rh));
+  const W = Math.round((rw * k) / 2) * 2, H = Math.round((rh * k) / 2) * 2;
+  if (!upCanvas) { upCanvas = document.createElement("canvas"); upCtx = upCanvas.getContext("2d", { alpha: false, desynchronized: true }); }
+  if (upCanvas.width !== W || upCanvas.height !== H) { upCanvas.width = W; upCanvas.height = H; }
+  upCtx.imageSmoothingEnabled = true; upCtx.imageSmoothingQuality = "high";
+  upCtx.setTransform(1, 0, 0, 1, 0, 0);
+  upCtx.translate(W / 2, H / 2);
+  upCtx.rotate((extra * Math.PI) / 180);
+  if (mirrorX) upCtx.scale(-1, 1);
+  const dw = vw * k, dh = vh * k;
+  upCtx.drawImage(video, -dw / 2, -dh / 2, dw, dh);
+  uprightMode = `capture ${vw}×${vh} → ${W}×${H} · tél ${deviceAngle ?? "?"}° · +${extra}°${mirrorX ? " · miroirX" : ""} · ${qmode} · ${lastG}`;
+  return new VideoFrame(upCanvas, { timestamp: ts });
+}
+let loopId = 0;
 function startLoop() {
+  const id = ++loopId;
   const track = stream.getVideoTracks()[0];
   if ("MediaStreamTrackProcessor" in window) {
     const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
-    (async () => { while (running) { const { value, done } = await reader.read(); if (done) break; encodeFrame(value, performance.now()); } })();
+    (async () => { while (running && id === loopId) { const { value, done } = await reader.read(); if (done) break; encodeFrame(value, performance.now()); } })();
   } else {
     const onFrame = (now, meta) => {
-      if (!running) return;
+      if (!running || id !== loopId) return;
       const ts = Math.round((meta.mediaTime ?? now / 1000) * 1e6);
       const cap = meta.captureTime ?? meta.presentationTime ?? now;
-      try { encodeFrame(new VideoFrame(video, { timestamp: ts }), cap); } catch (e) { showError(e.message); }
+      try { encodeFrame(uprightFrame(ts), cap); } catch (e) { showError(e.message); }
       video.requestVideoFrameCallback(onFrame);
     };
     video.requestVideoFrameCallback(onFrame);
@@ -120,31 +320,39 @@ async function start() {
   showError("");
   if (!("VideoEncoder" in window)) return showError("WebCodecs indisponible dans ce navigateur.");
   try {
-    const s = await openCamera();
-    await makeEncoder(s.width, s.height);
+    await openCamera();
+    makeEncoder(); encConfig = null; // configuré à la première image, avec ses vraies dimensions
     running = true; frameCount = 0;
     startLoop();
     setStatus("En direct", "live");
     go.textContent = "Arrêter"; go.classList.add("stop");
     try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
-  } catch (e) { showError(e.message || String(e)); }
+  } catch (e) {
+    if (e?.name === "NotAllowedError") showError("Accès à la caméra refusé. Ouvre Réglages → Safari → Caméra → Autoriser, puis recharge la page.");
+    else if (e?.name === "NotReadableError") showError("La caméra est utilisée par une autre app. Ferme-la puis réessaie.");
+    else showError(e.message || String(e));
+  }
 }
 function stop() {
-  running = false;
-  encoder?.close(); encoder = null; encConfig = null;
+  running = false; loopId++;
+  try { encoder?.close(); } catch {}
+  encoder = null; encConfig = null;
   stream?.getTracks().forEach((t) => t.stop()); stream = null;
   wakeLock?.release?.(); wakeLock = null;
   setStatus("Connecté", "ok"); go.textContent = "Démarrer la caméra"; go.classList.remove("stop");
 }
 async function restart() { stop(); await start(); }
 
-go.onclick = () => (running ? stop() : start());
-for (const [id, set] of [["lens", (v) => (lens = v)], ["res", (v) => (res = +v)]]) {
-  $(id).querySelectorAll("button").forEach((b) => (b.onclick = () => {
-    $(id).querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
-    set(b.dataset.v); if (running) restart();
-  }));
-}
+// ---------- interface ----------
+go.onclick = () => { if (running) stop(); else { enableMotion(); start(); } };
+document.querySelectorAll("#facing button").forEach((b) => (b.onclick = () => setFacing(b.dataset.v)));
+document.querySelectorAll("#qmode button").forEach((b) => { b.classList.toggle("on", b.dataset.v === qmode); b.onclick = () => setQuality(b.dataset.v); });
+document.querySelectorAll("#zooms button").forEach((b) => (b.onclick = () => setZoom(+b.dataset.v)));
+$("zoomslider").oninput = (e) => setZoom(+e.target.value);
+document.querySelectorAll("#res button").forEach((b) => (b.onclick = () => {
+  document.querySelectorAll("#res button").forEach((x) => x.classList.toggle("on", x === b));
+  res = +b.dataset.v; if (running) restart();
+}));
 // double-tap sur la vidéo : écran noir pour économiser la batterie
 video.ondblclick = () => ($("blackout").style.display = "flex");
 $("blackout").onclick = () => ($("blackout").style.display = "none");
@@ -153,8 +361,9 @@ document.addEventListener("visibilitychange", async () => { if (document.visibil
 setInterval(() => {
   const now = performance.now(), dt = (now - lastStats) / 1000;
   const fps = frameCount / Math.max(dt, 0.001);
-  statsEl.textContent = running
-    ? `${encConfig?.codec} ${encConfig?.width}×${encConfig?.height}\n${fps.toFixed(0)} i/s · ${(sentBytes * 8 / dt / 1e6).toFixed(1)} Mb/s · file ${encoder?.encodeQueueSize ?? 0} · perdues ${dropped}\nhorloge ±${(bestRtt / 2).toFixed(1)} ms`
+  statsEl.textContent = running && encConfig
+    ? `${encConfig.width}×${encConfig.height} · ${fps.toFixed(0)} i/s · ${(sentBytes * 8 / dt / 1e6).toFixed(1)} Mb/s · qualité ${Math.round(quality * 100)} %\n${device.label || "caméra"} · zoom ${device.native ? "natif" : "numérique"}${digital > 1.01 ? ` (recadrage ×${digital.toFixed(2)})` : ""} · perdues ${dropped}
+${uprightMode}`
     : "";
   frameCount = 0; sentBytes = 0; lastStats = now;
 }, 1000);

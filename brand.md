@@ -54,6 +54,7 @@ Les noms de jetons sont identiques dans les deux thèmes ; seules les valeurs ch
 | `--blue-text` | clair `#0052FF` · sombre `#5C8DFF` | Texte/lien bleu (le `#0052FF` sur noir est trop peu contrasté : 3,6:1) |
 | `--blue-tint` | clair `#EDF2FD` · sombre `rgba(0,82,255,.16)` | Fond de pastille, halo de focus |
 | `--rec` | `#FF3B30` | **Uniquement** « ça enregistre / c'est en direct ». Jamais décoratif. |
+| `--ok` | `#34C759` | **Uniquement** l'état « connecté / prêt » (pastilles de statut). Ajouté après la revue n°1 : l'utilisateur attend du vert pour « iPhone connecté ». |
 
 ### Neutres
 

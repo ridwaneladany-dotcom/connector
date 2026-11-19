@@ -17,7 +17,7 @@
 | 7 | Bibliothèque, éditeur et rendu | Exports MP4 16:9 / 9:16 / 1:1 ⛳ |
 | 8 | Tests | Scénarios d'acceptation validés ⛳ |
 | 9 | Livraison | Installeur, v1.0 |
-| 10 | Bonus (après v1) | Prompteur, flou, sous-titres, USB… |
+| 10 | Bonus (après v1) | Flou, sous-titres, USB… |
 
 ---
 
@@ -32,10 +32,10 @@
 - [x] `git init` du projet + `.gitignore` (build, pistes vidéo, `node_modules`, `target`)
 
 ### 0.2 Squelette du dépôt
-- [ ] Créer `app/` : Tauri 2 + Svelte 5 + TypeScript + Vite
+- [x] Créer `app/` : Tauri 2 + Svelte 5 + TypeScript + Vite
 - [x] Créer `phone/` : page web minimale (servie par l'app plus tard)
 - [x] Créer `vcam/` : projet CMake C++ de la DLL caméra virtuelle
-- [ ] Scripts de lancement (`npm run dev`, build vcam) + `.claude/launch.json` à jour
+- [x] Scripts de lancement (`npm run dev`, build vcam) + `.claude/launch.json` à jour
 
 ### 0.3 Preuve A — caméra virtuelle `[F2.1]` `[R1]`
 - [x] DLL basée sur l'exemple Microsoft `VirtualCamera` qui diffuse une **mire animée**
@@ -59,38 +59,58 @@
 > Toute l'interface, fidèle à [`brand.md`](brand.md), branchée sur des **données simulées** (faux iPhone, faux vumètre, fausses prises). Tu la testes et la valides avant qu'on écrive la logique.
 
 ### 1.1 Fondations
-- [ ] Jetons de design (`brand.md` §4) en variables CSS, thèmes clair / sombre, **suivi du thème Windows** `[F8.1]`
-- [ ] Polices Inter + JetBrains Mono embarquées
-- [ ] Icône de l'app « La Bulle » (`.ico` multi-tailles 16 → 256, tray, favicon page iPhone)
-- [ ] Fenêtre sans cadre : barre de titre personnalisée, boutons Windows, déplacement, matière Mica
-- [ ] Navigation : barre latérale (Webcam, Studio, Enregistrements, Audio, Préférences) + carte d'état iPhone
-- [ ] Couche « simulation » : faux services (iPhone, audio, enregistrement) derrière la même interface que les vrais
+- [x] Jetons de design (`brand.md` §4) en variables CSS, thèmes clair / sombre, **suivi du thème Windows** `[F8.1]`
+- [x] Polices Inter + JetBrains Mono embarquées
+- [x] Icône de l'app « La Bulle » (`.ico` multi-tailles 16 → 256, tray, favicon page iPhone)
+- [x] Fenêtre sans cadre : barre de titre personnalisée, boutons Windows, déplacement, matière Mica
+- [x] Navigation : barre latérale (Webcam, Studio, Enregistrements, Audio, Préférences) + carte d'état iPhone
+- [x] Couche « simulation » : faux services (iPhone, audio, enregistrement) derrière la même interface que les vrais
 
 ### 1.2 Bibliothèque de composants
-- [ ] Boutons (principal, secondaire, simple), contrôle segmenté, interrupteur, curseur
-- [ ] Liste déroulante, boutons radio, groupe de réglages, pastille de statut, touche de raccourci
-- [ ] Bouton d'enregistrement, vumètre (compact + large), chrono
-- [ ] Toasts / bannières d'erreur, boîtes de dialogue de confirmation, états vides
-- [ ] Page de démonstration des composants (pour la revue)
+- [x] Boutons (principal, secondaire, simple), contrôle segmenté, interrupteur, curseur
+- [x] Liste déroulante, boutons radio, groupe de réglages, pastille de statut, touche de raccourci
+- [x] Bouton d'enregistrement, vumètre (compact + large), chrono
+- [x] Toasts / bannières d'erreur, boîtes de dialogue de confirmation, états vides
+- [x] Page de démonstration des composants (pour la revue)
 
 ### 1.3 Écrans
-- [ ] **Premier lancement** : assistant (bienvenue → certificat → connexion iPhone → test caméra) `[F1.2]`
-- [ ] **Connecter un iPhone** : QR code, 3 étapes, aide installation du profil, états (attente, connecté, erreur réseau) `[F1.1]` `[F1.9]`
-- [ ] **Webcam** : aperçu, pastilles (caméra, résolution, latence), objectif 1× / 0,5×, résolution, miroir, recadrage, démarrage auto `[F2.4]` `[F2.7]`
-- [ ] **Studio** : aperçu composé, format 16:9 / 9:16 / 1:1, 6 mises en page, sources (écran, caméra, micro), zoom au clic, curseur lissé, barre d'enregistrement, compte à rebours, pause `[F4.1–F4.7]`
-- [ ] **Studio — réglage de mise en page** : taille, position, forme, marges, ombre, fond, modèles `[F4.4]`
-- [ ] **Enregistrements** : grille / liste des prises, vignettes, actions `[F6.1]`
-- [ ] **Éditeur** : lecteur, bande de timeline (mises en page, zooms), coupe début/fin, panneau d'export `[F6.2–F6.4]` `[F7.2]`
-- [ ] **File de rendu** : progression, temps restant, annulation `[F7.4]`
-- [ ] **Audio** : sources, vumètre large, gain, niveau automatique, réduction du bruit, test 5 s `[F3.1–F3.6]`
-- [ ] **Préférences** : thème, raccourcis, dossier, port, démarrage, réinitialiser l'appairage, journal `[F8]`
-- [ ] **Menu de la barre des tâches** `[F2.6]`
-- [ ] **Page iPhone** : écran de connexion, « Connecté », mode sombre/économie, erreurs (caméra refusée, PC introuvable) `[F1.7]`
+- [x] **Premier lancement** : assistant (bienvenue → certificat → connexion iPhone → test caméra) `[F1.2]`
+- [x] **Connecter un iPhone** : QR code, 3 étapes, aide installation du profil, états (attente, connecté, erreur réseau) `[F1.1]` `[F1.9]`
+- [x] **Webcam** : aperçu, pastilles (caméra, résolution, latence), objectif 1× / 0,5×, résolution, miroir, recadrage, démarrage auto `[F2.4]` `[F2.7]`
+- [x] **Studio** : aperçu composé, format 16:9 / 9:16 / 1:1, 6 mises en page, sources (écran, caméra, micro), zoom au clic, curseur lissé, barre d'enregistrement, compte à rebours, pause `[F4.1–F4.7]`
+- [x] **Studio — réglage de mise en page** : taille, position, forme, marges, ombre, fond, modèles `[F4.4]`
+- [x] **Enregistrements** : grille / liste des prises, vignettes, actions `[F6.1]`
+- [x] **Éditeur** : lecteur, bande de timeline (mises en page, zooms), coupe début/fin, panneau d'export `[F6.2–F6.4]` `[F7.2]`
+- [x] **File de rendu** : progression, temps restant, annulation `[F7.4]`
+- [x] **Audio** : sources, vumètre large, gain, niveau automatique, réduction du bruit, test 5 s `[F3.1–F3.6]`
+- [x] **Préférences** : thème, raccourcis, dossier, port, démarrage, réinitialiser l'appairage, journal `[F8]`
+- [x] **Menu de la barre des tâches** `[F2.6]`
+- [x] **Page iPhone** : écran de connexion, « Connecté », mode sombre/économie, erreurs (caméra refusée, PC introuvable) `[F1.7]`
 
 ### 1.4 Finitions
-- [ ] Animations (120–200 ms), focus clavier, contrastes AA `[NF11]`
-- [ ] Tous les textes en français, tutoiement, messages d'erreur actionnables (`brand.md` §8)
+- [x] Animations (120–200 ms), focus clavier, contrastes AA `[NF11]`
+- [x] Tous les textes en français, tutoiement, messages d'erreur actionnables (`brand.md` §8)
 - [ ] Vérification aux tailles de fenêtre minimale / maximale et à 100 % / 125 % / 150 % d'échelle Windows
+
+### 1.5 Retours de revue n°1 (19 nov. 2026)
+- [x] Aperçu réel de l'iPhone dans l'écran Webcam (branché sur le relais de la Phase 0) `[F2.4c]`
+- [x] Miroir automatique : aperçu en miroir pour la caméra avant uniquement, sortie jamais en miroir, jamais d'étirement `[F2.4b]`
+- [x] Fonds : couleurs dont blanc + image importée, marges appliquées à toutes les mises en page `[F4.4c]`
+- [x] Bulle déplaçable à la souris (aimantation) + « Inverser » les côtés `[F4.4b]`
+- [x] Scènes façon OBS : barre de scènes, bascule clic / raccourci, renommer, ajouter, supprimer `[F4.13]`
+- [x] Prompteur : éditeur de texte, vitesse, taille, aperçu flottant `[F4b.1]`
+- [x] Cadrage centré qui suit le visage (interface + simulation) `[F2.10]`
+
+### 1.6 Retours de revue n°2 (19 nov. 2026)
+- [x] iPhone : l'encodeur suit l'orientation réelle (plus d'image écrasée/tournée), rotation/retournement des images appliqués avant l'encodage
+- [x] iPhone : zoom continu 0,5× → 3× (natif via caméra « Dual Wide » si Safari le permet, sinon objectif + recadrage PC), caméra avant/arrière
+- [x] iPhone : aperçu en miroir pour la caméra avant (comme l'appli Appareil photo), affiché dans son vrai format
+- [x] Qualité : débit 12 Mb/s en 1080p (VBR), résolution réelle affichée
+- [x] PC : iPhone vertical affiché en entier avec fond flou (« En entier ») ou rempli (« Remplir »)
+- [x] Statut « connecté » instantané et en vert
+- [x] Studio : seule la colonne de réglages défile
+- [ ] Session de test avec l'iPhone : orientation, zoom, qualité, latence mesurées
+- [ ] Connexion par câble USB (partage de connexion USB de l'iPhone) — nécessite le pilote « Appareils Apple »
 
 ⛳ **Validation :** tu testes l'app simulée, tu fais tes retours, on corrige jusqu'à ton feu vert.
 
@@ -122,6 +142,7 @@
 - [ ] Recadrage / zoom numérique / rotation appliqués côté PC (GPU) `[F2.4]`
 - [ ] Miroir sur l'aperçu local uniquement `[F2.4]`
 - [ ] Plusieurs apps simultanées sur la caméra `[F2.9]`
+- [ ] Cadrage centré : détection de visage (Windows `FaceDetector`) + recadrage lissé côté GPU `[F2.10]`
 - [ ] Enregistrement / désenregistrement de la caméra virtuelle (installation, désinstallation)
 - [ ] Barre des tâches : icône, menu, fermeture de fenêtre ≠ arrêt `[F2.6]`
 - [ ] Lancement au démarrage de Windows `[F2.7]`
@@ -159,6 +180,8 @@
 - [ ] Clap de calibration iPhone ↔ PC `[F4.9]`
 - [ ] Estimation et surveillance de l'espace disque `[F4.10]`
 - [ ] Tolérance aux décrochages de l'iPhone pendant la prise `[F4.11]`
+- [ ] Scènes : moteur de bascule + transitions, journalisées dans la timeline `[F4.13]`
+- [ ] Prompteur : fenêtre toujours au premier plan exclue de la capture `[F4b.2]`
 - [ ] Brancher l'écran Studio sur les vraies données
 
 ---
@@ -234,7 +257,6 @@
 
 ## Phase 10 — Bonus (après la v1)
 
-- [ ] Prompteur `[F9.1]`
 - [ ] Flou / remplacement d'arrière-plan au rendu `[F9.2]`
 - [ ] Sous-titres automatiques (whisper.cpp) `[F9.3]`
 - [ ] Mise en valeur des clics, zoom automatique suggéré `[F5.6]` `[F5.7]`

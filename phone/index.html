@@ -9,36 +9,47 @@
 <title>Connector</title>
 <link rel="icon" href="/logo.svg">
 <style>
-  :root{--blue:#0052FF;--blue-text:#5C8DFF;--rec:#FF3B30;--txt:#FCFCFD;--txt-2:#A8A8B3;--txt-3:#6E6E7A;--surface:#141416;--line:#2A2A30}
+  :root{--blue:#0052FF;--blue-text:#5C8DFF;--ok:#34C759;--rec:#FF3B30;--txt:#FCFCFD;--txt-2:#A8A8B3;--txt-3:#6E6E7A;--surface:#141416;--line:#2A2A30}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%;background:#000;color:var(--txt);font:15px/1.5 -apple-system,system-ui,sans-serif}
-  main{min-height:100%;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px)}
+  main{min-height:100%;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px)}
   header{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px}
   header img{width:30px;height:30px;border-radius:23%;box-shadow:0 0 0 1px #3A3A42}
   .status{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--txt-2);font-weight:500}
   .status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--txt-3)}
-  .status.ok::before{background:var(--blue)} .status.live::before{background:var(--rec)}
-  video{width:100%;aspect-ratio:16/9;background:#0b0b0d;border-radius:14px;margin:20px 0 14px;object-fit:cover}
+  .status.ok::before{background:var(--ok)} .status.live::before{background:var(--rec)}
+  .viewer{position:relative;margin:14px 0 12px;border-radius:16px;overflow:hidden;background:#0b0b0d;display:grid;place-items:center;min-height:200px;max-height:52vh}
+  /* aperçu dans le vrai format de l'image (portrait ou paysage), jamais étiré */
+  video{display:block;max-width:100%;max-height:52vh;width:auto;height:auto;object-fit:contain}
+  video.mirror{transform:scaleX(-1)}
+  .zoomval{position:absolute;bottom:10px;left:50%;translate:-50% 0;background:rgba(0,0,0,.55);backdrop-filter:blur(10px);font-weight:600;font-size:13px;padding:3px 10px;border-radius:999px}
+  .zooms{display:flex;justify-content:center;gap:8px;margin-bottom:8px}
+  .zooms button{width:44px;height:44px;border-radius:50%;border:0;background:#1C1C1F;color:var(--txt);font:600 13px -apple-system,system-ui}
+  .zooms button.on{background:#2A2A30;color:#FFD60A}
+  input[type=range]{width:100%;accent-color:var(--blue);margin:2px 0 12px}
   .group{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-  .row{display:flex;align-items:center;gap:12px;padding:12px 14px;font-size:15px}
+  .row{display:flex;align-items:center;gap:12px;padding:11px 14px;font-size:15px}
   .row + .row{border-top:1px solid var(--line)}
   .row span:first-child{flex:1}
   .seg{display:inline-flex;background:#1C1C1F;border-radius:9px;padding:2px}
   .seg button{font:inherit;font-size:14px;border:0;background:transparent;color:var(--txt-2);padding:5px 14px;border-radius:7px}
   .seg button.on{background:#3A3A42;color:var(--txt)}
-  .stats{font:12px/1.6 ui-monospace,Menlo,monospace;color:var(--txt-2);margin:14px 2px;white-space:pre-wrap;min-height:60px}
+  .stats{font:11.5px/1.6 ui-monospace,Menlo,monospace;color:var(--txt-2);margin:10px 2px;white-space:pre-wrap;min-height:38px}
   button.primary{margin-top:auto;font:inherit;font-weight:600;font-size:17px;background:var(--blue);color:#fff;border:0;border-radius:14px;padding:16px}
   button.primary.stop{background:#1C1C1F;color:var(--txt)}
-  .err{color:#ff8a80;font-size:14px;margin-top:10px}
+  .err{color:#ff8a80;font-size:14px;margin-top:8px}
   #blackout{position:fixed;inset:0;background:#000;display:none;align-items:center;justify-content:center;color:#2A2A30;font-size:13px;z-index:9}
 </style>
 </head>
 <body>
 <main>
   <header><img src="/logo.svg" alt="">Connector<span class="status" id="st">Hors ligne</span></header>
-  <video id="v" playsinline muted autoplay></video>
+  <div class="viewer"><video id="v" playsinline muted autoplay></video><span class="zoomval" id="zoomval">1×</span></div>
+  <div class="zooms" id="zooms"><button data-v="0.5">0,5</button><button data-v="1" class="on">1×</button><button data-v="2">2</button><button data-v="3">3</button></div>
+  <input type="range" id="zoomslider" min="0.5" max="3" step="0.1" value="1" aria-label="Zoom">
   <div class="group">
-    <div class="row"><span>Objectif</span><div class="seg" id="lens"><button data-v="wide" class="on">1×</button><button data-v="ultra">0,5×</button><button data-v="front">Avant</button></div></div>
+    <div class="row"><span>Caméra</span><div class="seg" id="facing"><button data-v="back" class="on">Arrière</button><button data-v="front">Avant</button></div></div>
+    <div class="row"><span>Qualité</span><div class="seg" id="qmode"><button data-v="equilibre">Équilibrée</button><button data-v="max">Maximale</button></div></div>
     <div class="row"><span>Résolution</span><div class="seg" id="res"><button data-v="720">720p</button><button data-v="1080" class="on">1080p</button></div></div>
   </div>
   <div class="stats" id="stats"></div>
