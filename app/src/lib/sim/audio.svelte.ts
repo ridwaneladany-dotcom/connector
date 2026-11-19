@@ -51,12 +51,12 @@ class AudioEngine {
     });
     setInterval(() => { if (this.isPhone && performance.now() - this.#phoneLevelAt > 1500) { this.active = false; this.level = 0; } }, 500);
     // l'option iPhone devient disponible quand l'iPhone est connecté
-    $effect.root(() => $effect(() => {
+    $effect.root(() => { $effect(() => {
       const live = liveFeed.live;
       const d = this.devices.find((x) => x.id === "iphone");
       if (d) d.disabled = !live;
       if (d) d.detail = live ? "Micro de l'iPhone · Studio uniquement" : "Connecte l'iPhone pour l'utiliser";
-    }));
+    }); });
   }
   #save() { try { localStorage.setItem(KEY, JSON.stringify({ selected: this.selected, gains: this.gains, agc: this.agc, noise: this.noise })); } catch {} }
 

@@ -23,15 +23,23 @@ Plus besoin de lancer quoi que ce soit d'autre : le serveur de l'iPhone est int�
 | Démarrer / arrêter | Bouton rouge, ou **Ctrl + Maj + R** |
 | Changer de scène | Clic sur la scène, ou **Ctrl + 1…9** (partout pendant la prise) |
 | Zoom à la souris | **Ctrl + W** (partout pendant la prise) — ou ajoute les zooms au montage |
+| Prompteur | Pendant la prise → Prompteur : fenêtre à part, toujours devant, invisible dans la vidéo |
+| Micro de l'iPhone | Sources → Micro → iPhone 13 (quand l'iPhone est connecté) |
 | Réordonner les scènes | Glisse-dépose dans la barre des scènes |
 
-Les prises sont enregistrées dans **Vidéos\Connector** (une prise = un dossier : `camera.mp4`, `ecran.mp4`, `micro.webm`, `take.json`).
+Les prises sont enregistrées dans **Vidéos\Connector** (modifiable dans Préférences) (une prise = un dossier : `camera.mp4`, `ecran.mp4`, `micro.webm`, `take.json`).
 
-## Ce qui n'est pas encore là
+## Webcam
 
-- « Connector Camera » dans Meet/Teams affiche encore la mire de test : la caméra virtuelle sera alimentée par l'iPhone en Phase 3.
-- L'export MP4 final (mise en page + zooms + LUT « gravés ») arrive avec le moteur de rendu (Phase 7). En attendant, les pistes brutes sont dans le dossier de la prise.
-- Le son de l'iPhone n'est pas encore transporté (micro du PC / micro sans fil uniquement).
+Dans Meet / Teams / Zoom, choisis **Connector Camera**. L'image de l'iPhone part même fenêtre fermée ; sans iPhone, la caméra montre une image d'attente (fond sombre, pastille bleue). Le son reste celui du micro choisi dans ton logiciel d'appel.
+
+## Exporter
+
+Enregistrements → ouvre une prise → **Exporter** (16:9, 9:16 et/ou 1:1). L'export se fait à la vitesse de la vidéo : garde Connector ouvert. Le MP4 est rangé dans le dossier de la prise (Exports → *Lire* / *Afficher dans le dossier*).
+
+## Pas encore là
+
+Cadrage centré (suivi du visage), LUT sur la webcam en direct, connexion par câble USB, app iPhone native.
 
 ## En cas de problème
 

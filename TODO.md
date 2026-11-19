@@ -3,6 +3,21 @@
 > Découpage de [`PRD.md`](PRD.md) en phases. Les identifiants entre crochets (ex. `[F2.1]`) renvoient aux exigences du PRD.
 > Légende : `[ ]` à faire · `[x]` fait · `[~]` en cours · ⛳ = point de validation par toi avant de passer à la suite.
 
+## État au 19 nov. 2026 (fin de la passe « tout finir »)
+
+| Domaine | État |
+|---|---|
+| Connexion iPhone (serveur intégré Rust, HTTPS, certificat ré-signé, QR à la vraie IP) | ✅ |
+| Webcam « Connector Camera » alimentée par l'iPhone (décodage Rust + mémoire partagée + DLL, image d'attente, CPU seulement si utilisée) | ✅ codé et testé automatiquement — à valider en appel réel |
+| Audio réel (micros, niveau, gain, AGC, bruit, test) + micro de l'iPhone dans le Studio | ✅ — iPhone à valider en réel |
+| Studio réel (caméra sans ré-encodage, écran H.264, scènes, zooms Ctrl+W, raccourcis système, disque, masquage de Connector, prompteur en fenêtre) | ✅ — à valider en réel |
+| Éditeur (vraies prises, scènes rejouées, tête de lecture, zooms, coupes, LUT) | ✅ |
+| Export MP4 réel (composition, transitions, zooms, LUT, son normalisé, 16:9 / 9:16 / 1:1, encodeur matériel) | ✅ testé sur une vraie prise |
+| Préférences réelles (dossier, lancement avec Windows, journal) | ✅ |
+| Installeur (caméra virtuelle + pare-feu, désinstallation propre) | ✅ |
+| Tests automatiques Rust (7) | ✅ |
+| Reste « plus tard » (PRD P2 / dépend d'un matériel ou d'une app native) | Cadrage centré (suivi du visage), LUT appliquée à la webcam en direct, câble USB, app iPhone native, curseur redessiné/lissé, sous-titres, flou d'arrière-plan |
+
 ## Vue d'ensemble
 
 | Phase | Contenu | Livrable |
@@ -133,9 +148,9 @@
 - [x] Studio : scènes réordonnables par glisser-déposer
 - [x] Audio réel : vrais micros, vrai niveau (zéro si micro coupé/débranché), gain, niveau auto, réduction du bruit, test 5 s avec réécoute ; le Studio enregistre ce micro traité
 - [x] Écran enregistré en H.264 MP4 à 16 Mb/s (VP9 en secours) ; journal de diagnostic (Préférences → Journal + connector.log)
-- [ ] Construire l'installeur et installer Connector (fin du localhost)
-- [ ] Caméra virtuelle alimentée par l'iPhone (« Connector Camera » montre encore la mire) `[Phase 3]`
-- [ ] Export MP4 final (moteur de rendu) `[Phase 7]`
+- [x] Construire l'installeur et installer Connector (fin du localhost)
+- [x] Caméra virtuelle alimentée par l'iPhone `[Phase 3]`
+- [x] Export MP4 final (moteur WebCodecs intégré, sans FFmpeg) `[Phase 7]`
 
 ⛳ **Validation :** tu testes l'app simulée, tu fais tes retours, on corrige jusqu'à ton feu vert.
 
