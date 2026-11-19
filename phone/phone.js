@@ -47,6 +47,9 @@ function connect() {
     else if (msg.t === "zoom") setZoom(+msg.v);
     else if (msg.t === "facing") setFacing(msg.v);
     else if (msg.t === "quality") setQuality(msg.v);
+    else if (msg.t === "audio-monitor") msg.on ? startMicMonitor() : stopMicMonitor();
+    else if (msg.t === "audio-rec") startMicRec(msg.take);
+    else if (msg.t === "audio-stop") stopMicRec(msg.take);
     else if (msg.t === "rec-start") setBoost(true);   // le PC enregistre le flux : on monte le débit pendant la prise
     else if (msg.t === "rec-stop") setBoost(false);
     else if (msg.t === "lens") { // compatibilité : wide / ultra / front
@@ -330,6 +333,65 @@ function startLoop() {
 }
 
 
+
+// ---------- micro de l'iPhone (Studio) ----------
+// Niveau envoyé au PC 10 fois par seconde ; pendant une prise, le son est enregistré ici (AAC)
+// et envoyé au PC par petits morceaux (≈ 16 Ko/s, négligeable).
+let mic = null; // { stream, ctx, analyser, timer, rec, take, seq, queue, sending }
+async function openMic() {
+  if (mic) return mic;
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  const ctx = new AudioContext();
+  const analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
+  ctx.createMediaStreamSource(stream).connect(analyser);
+  mic = { stream, ctx, analyser, timer: null, rec: null, take: null, seq: 0, queue: [], sending: false };
+  const buf = new Float32Array(analyser.fftSize);
+  mic.timer = setInterval(() => {
+    analyser.getFloatTimeDomainData(buf);
+    let s = 0; for (const v of buf) s += v * v;
+    const db = 20 * Math.log10(Math.max(Math.sqrt(s / buf.length), 1e-6));
+    wsSend({ t: "alevel", v: Math.min(1, Math.max(0, (db + 60) / 60)) });
+  }, 100);
+  return mic;
+}
+async function startMicMonitor() { try { await openMic(); } catch (e) { wsSend({ t: "audio-error", error: e.message || String(e) }); } }
+function stopMicMonitor() { if (mic && !mic.rec) closeMic(); }
+function closeMic() {
+  if (!mic) return;
+  clearInterval(mic.timer);
+  try { if (mic.rec && mic.rec.state !== "inactive") mic.rec.stop(); } catch {}
+  mic.stream.getTracks().forEach((t) => t.stop());
+  mic.ctx.close().catch(() => {});
+  mic = null;
+}
+async function startMicRec(take) {
+  try {
+    const m = await openMic();
+    const mime = ["audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/webm;codecs=opus"].find((x) => window.MediaRecorder?.isTypeSupported?.(x)) || "";
+    m.take = take; m.seq = 0; m.queue = [];
+    m.file = mime.includes("webm") ? "micro.webm" : "micro.mp4";
+    m.rec = new MediaRecorder(m.stream, { mimeType: mime, audioBitsPerSecond: 160_000 });
+    m.rec.ondataavailable = (e) => { if (e.data?.size) { m.queue.push(e.data); pumpMic(m); } };
+    m.rec.onstart = () => wsSend({ t: "audio-started", take, startedAt: serverTime(performance.now()), file: m.file, mime });
+    m.rec.onstop = () => { m.stopped = true; pumpMic(m); };
+    m.rec.start(1000);
+  } catch (e) { wsSend({ t: "audio-error", take, error: e.message || String(e) }); }
+}
+function stopMicRec(take) { if (mic?.rec && mic.take === take) { try { mic.rec.stop(); } catch {} } }
+async function pumpMic(m) {
+  if (m.sending) return;
+  m.sending = true;
+  while (m.queue.length) {
+    try {
+      const r = await fetch(`/api/upload?take=${encodeURIComponent(m.take)}&file=${m.file}&seq=${m.seq}`, { method: "POST", body: m.queue[0] });
+      if (!r.ok) throw new Error(r.status);
+      m.queue.shift(); m.seq++;
+    } catch { await new Promise((r) => setTimeout(r, 500)); }
+  }
+  m.sending = false;
+  if (m.stopped && !m.queue.length) { wsSend({ t: "audio-done", take: m.take, file: m.file }); m.rec = null; m.stopped = false; }
+}
+
 // ---------- master du Studio (PRD F4.16) ----------
 // Pendant une prise, l'iPhone enregistre lui-même l'image (déjà redressée) en haute qualité, sans contrainte
 // de temps réel, et l'envoie au PC par morceaux d'une seconde. Le flux en direct ne sert qu'à l'aperçu.
@@ -415,6 +477,7 @@ function killMaster() {
 }
 function stop() {
   killMaster();
+  closeMic();
   boost = 1;
   window.removeEventListener("devicemotion", onMotion);
   running = false; loopId++;

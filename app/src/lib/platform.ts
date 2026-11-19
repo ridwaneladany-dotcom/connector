@@ -34,3 +34,16 @@ export async function onNavigate(cb: (path: string) => void) {
   const { listen } = await import("@tauri-apps/api/event");
   return listen<string>("navigate", (e) => cb(e.payload));
 }
+
+/** Ouvre un fichier avec l'app par défaut de Windows (lecteur vidéo…). */
+export async function openFile(path: string) {
+  if (!isTauri) return;
+  const { openPath } = await import("@tauri-apps/plugin-opener");
+  await openPath(path).catch(() => {});
+}
+/** Montre un fichier (ou dossier) dans l'Explorateur. */
+export async function revealFile(path: string) {
+  if (!isTauri) return;
+  const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
+  await revealItemInDir(path).catch(() => {});
+}

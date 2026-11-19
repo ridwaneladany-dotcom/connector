@@ -102,7 +102,10 @@ class StudioRecorder {
   }
   stopScreen() { this.screen?.getTracks().forEach((t) => t.stop()); this.screen = null; }
 
-  async start(opts: { title: string; format: string; mic: MediaStream | null }) {
+  #phoneAudio: Promise<void> | null = null;
+  #phoneAudioDone: (() => void) | null = null;
+
+  async start(opts: { title: string; format: string; mic: MediaStream | null; phoneMic?: boolean }) {
     if (this.phase !== "idle") return false;
     this.error = "";
     this.#take = `prise-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}`;
@@ -135,7 +138,18 @@ class StudioRecorder {
     if (this.screen && this.screen.getVideoTracks()[0]?.readyState === "live") this.#record(this.screen, "ecran", "video", 16_000_000);
     else log("warn", `Écran non enregistré : ${this.screen ? "la capture s'est arrêtée" : "aucun écran choisi"}`);
     // 3. micro du PC
-    if (opts.mic) this.#record(opts.mic, "micro", "audio", 0);
+    if (opts.phoneMic && liveFeed.live) {
+      // micro de l'iPhone : enregistré par le téléphone, envoyé au PC au fil de l'eau
+      this.#phoneAudio = new Promise((r) => (this.#phoneAudioDone = r));
+      const take = this.#take;
+      const off = liveFeed.on((m) => {
+        if (m.take !== take) return;
+        if (m.t === "audio-started" && this.#meta) this.#meta.tracks.micro = { file: m.file, startedAt: m.startedAt, mime: m.mime };
+        if (m.t === "audio-done" || m.t === "audio-error") { if (m.t === "audio-error") log("error", `Micro iPhone : ${m.error}`); this.#phoneAudioDone?.(); off(); }
+      });
+      liveFeed.send({ t: "audio-rec", take });
+      log("info", "Piste micro : micro de l'iPhone");
+    } else if (opts.mic) this.#record(opts.mic, "micro", "audio", 0);
     else log("warn", "Aucun micro actif : la prise sera sans son");
     this.phase = "recording";
     return true;
@@ -168,6 +182,7 @@ class StudioRecorder {
     if (this.phase !== "recording" || !this.#meta) return null;
     this.phase = "finalizing";
     liveFeed.send({ t: "rec-stop", take: this.#take });
+    if (this.#phoneAudio) liveFeed.send({ t: "audio-stop", take: this.#take });
     this.#offPacket?.(); this.#offPacket = null;
     if (this.#cam) {
       this.#cam.finish();
@@ -177,6 +192,7 @@ class StudioRecorder {
     const stopped = this.#recs.map((r) => new Promise<void>((res) => { r.onstop = () => res(); try { r.stop(); } catch { res(); } }));
     await Promise.all(stopped);
     await Promise.all(this.#ups.map((u) => u.idle));
+    if (this.#phoneAudio) { await Promise.race([this.#phoneAudio, new Promise((r) => setTimeout(r, 15000))]); this.#phoneAudio = null; }
     this.#meta.duration = duration;
     await fetch(`${API}/take?take=${this.#take}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(this.#meta) });
     const meta = this.#meta;

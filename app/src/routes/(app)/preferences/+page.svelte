@@ -15,6 +15,13 @@
   import { toasts } from "$lib/sim/toast.svelte";
   import { size } from "$lib/format";
   import { journal } from "$lib/log.svelte";
+  import { onMount } from "svelte";
+  import { chooseRecordingsDir, setAutostart, isAutostart } from "$lib/system.svelte";
+  onMount(async () => { await library.refreshDisk(); const a = await isAutostart(); if (a !== null) prefs.launchAtStartup = a; });
+  async function changeFolder() {
+    const d = await chooseRecordingsDir(library.folder);
+    if (d) { prefs.folder = d; prefs.save(); await library.loadReal(); await library.refreshDisk(); toasts.show("success", "Dossier changé", d); }
+  }
 
   let editing = $state<string | null>(null);
   let captured = $state<string[]>([]);
@@ -70,13 +77,13 @@
       </Group>
 
       <Group title="Démarrage">
-        <Row label="Lancer avec Windows"><Toggle bind:checked={prefs.launchAtStartup} label="Lancer avec Windows" onchange={() => prefs.save()} /></Row>
+        <Row label="Lancer avec Windows"><Toggle bind:checked={prefs.launchAtStartup} label="Lancer avec Windows" onchange={(v) => { prefs.save(); setAutostart(v); }} /></Row>
         <Row label="Démarrer réduit" hint="Uniquement l'icône dans la barre des tâches"><Toggle bind:checked={prefs.startMinimized} label="Démarrer réduit" onchange={() => prefs.save()} /></Row>
       </Group>
 
       <Group title="Enregistrements">
-        <Row icon="folder" label="Dossier" hint={prefs.folder}>
-          <Button size="sm" onclick={() => toasts.show("info", "Choix du dossier", "Le sélecteur de dossier Windows s'ouvrira ici (Phase 7).")}>Changer…</Button>
+        <Row icon="folder" label="Dossier" hint={library.folder || prefs.folder}>
+          <Button size="sm" onclick={changeFolder}>Changer…</Button>
         </Row>
         <Row label="Espace libre" hint="Alerte sous 5 Go, arrêt propre sous 1 Go"><span class="muted">{size(library.freeSpace)}</span></Row>
       </Group>

@@ -23,7 +23,11 @@
         "decorations": false,
         "transparent": true,
         "shadow": true,
-        "windowEffects": { "effects": ["mica"] }
+        "windowEffects": {
+          "effects": [
+            "mica"
+          ]
+        }
       },
       {
         "label": "tray",
@@ -38,7 +42,25 @@
         "skipTaskbar": true,
         "alwaysOnTop": true,
         "shadow": true,
-        "windowEffects": { "effects": ["acrylic"] }
+        "windowEffects": {
+          "effects": [
+            "acrylic"
+          ]
+        }
+      },
+      {
+        "label": "prompteur",
+        "title": "Prompteur",
+        "url": "/prompteur",
+        "width": 560,
+        "height": 300,
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "resizable": true,
+        "skipTaskbar": true,
+        "alwaysOnTop": true,
+        "shadow": true
       }
     ],
     "security": {
@@ -47,7 +69,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "publisher": "Ridwane Ladany",
     "copyright": "© 2026 Ridwane Ladany",
     "category": "Video",

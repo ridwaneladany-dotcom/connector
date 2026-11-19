@@ -2,6 +2,9 @@
 import type { Format } from "$lib/layouts";
 import { library } from "./library.svelte";
 import { toasts } from "./toast.svelte";
+import { exportTake } from "$lib/export/render";
+import type { Lut } from "$lib/lut/lut.svelte";
+import { log } from "$lib/log.svelte";
 
 export interface Job {
   id: number;
@@ -11,7 +14,12 @@ export interface Job {
   quality: "standard" | "haute";
   fps: 30 | 60;
   progress: number;
-  status: "attente" | "rendu" | "fini" | "annule";
+  status: "attente" | "rendu" | "fini" | "annule" | "erreur";
+  real?: boolean;
+  normalize?: boolean;
+  lut?: Lut | null;
+  lutIntensity?: number;
+  error?: string;
   eta: number;
   file: string;
 }
@@ -33,22 +41,50 @@ class RenderQueue {
     }, 120);
   }
 
-  add(takeId: string, formats: Format[], quality: Job["quality"], fps: Job["fps"]) {
+  #controllers = new Map<number, AbortController>();
+
+  add(takeId: string, formats: Format[], quality: Job["quality"], fps: Job["fps"], extra: { normalize?: boolean; lut?: Lut | null; lutIntensity?: number } = {}) {
     const take = library.get(takeId);
     if (!take) return;
     for (const format of formats) {
       const suffix = format === "16:9" ? "" : format === "9:16" ? " (vertical)" : " (carré)";
-      this.jobs = [...this.jobs, { id: ++n, takeId, title: take.title, format, quality, fps, progress: 0, status: "attente", eta: (take.trimEnd - take.trimStart) * 1.1, file: `${take.title}${suffix}.mp4` }];
+      this.jobs = [...this.jobs, { id: ++n, takeId, title: take.title, format, quality, fps, progress: 0, status: "attente", eta: (take.trimEnd - take.trimStart) * 1.1, file: `${take.title}${suffix}.mp4`, real: !!take.real, ...extra }];
     }
     take.status = "en-cours";
     this.#pump();
   }
 
   cancel(id: number) {
+    this.#controllers.get(id)?.abort();
     this.jobs = this.jobs.map((j) => (j.id === id ? { ...j, status: "annule" } : j));
     this.#pump();
   }
   clearDone() { this.jobs = this.jobs.filter((j) => j.status === "attente" || j.status === "rendu"); }
+
+  /** Export réel d'une vraie prise (moteur WebCodecs). */
+  async #runReal(job: Job) {
+    const take = library.get(job.takeId);
+    if (!take) return;
+    const ctrl = new AbortController();
+    this.#controllers.set(job.id, ctrl);
+    try {
+      const res = await exportTake(take, { format: job.format, fps: job.fps, quality: job.quality, normalize: job.normalize ?? true, lut: job.lut ?? null, lutIntensity: job.lutIntensity ?? 1 },
+        (p, eta) => { const j = this.jobs.find((x) => x.id === job.id); if (j) { j.progress = p; j.eta = eta; } }, ctrl.signal);
+      const j = this.jobs.find((x) => x.id === job.id);
+      if (j) { j.status = "fini"; j.progress = 1; j.file = res.file; }
+      take.exports = [...take.exports, { format: job.format, file: res.file }];
+      toasts.show("success", "Export terminé", `${take.title} · ${res.file} (${Math.round(res.bytes / 1e6)} Mo)`);
+      await library.loadReal();
+    } catch (e) {
+      const j = this.jobs.find((x) => x.id === job.id);
+      if ((e as Error).name === "AbortError") { if (j) j.status = "annule"; }
+      else { if (j) { j.status = "erreur"; j.error = (e as Error).message; } log("error", `Export : ${(e as Error).message}`); toasts.show("error", "Export impossible", (e as Error).message); }
+    } finally {
+      this.#controllers.delete(job.id);
+      this.#running = false;
+      this.#pump();
+    }
+  }
 
   #running = false;
   #pump() {
@@ -57,6 +93,7 @@ class RenderQueue {
     if (!job) return;
     this.#running = true;
     job.status = "rendu";
+    if (job.real) { this.#runReal(job); return; }
     const t = setInterval(() => {
       const j = this.jobs.find((x) => x.id === job.id);
       if (!j || j.status !== "rendu") { clearInterval(t); this.#running = false; this.#pump(); return; }

@@ -55,7 +55,7 @@ pub struct Hub {
     phone_gen: Mutex<u64>,
     viewers: broadcast::Sender<Out>,
     last_config: Mutex<Option<String>>,
-    recordings: PathBuf,
+    recordings: Mutex<PathBuf>,
     log_file: PathBuf,
     expected: Mutex<HashMap<PathBuf, u64>>,
     ca_pem: String,
@@ -90,6 +90,8 @@ fn local_ips() -> Vec<IpAddr> {
 }
 
 impl Hub {
+    pub fn rec_dir(&self) -> PathBuf { self.recordings.lock().unwrap().clone() }
+    pub fn set_rec_dir(&self, p: PathBuf) { let _ = std::fs::create_dir_all(&p); *self.recordings.lock().unwrap() = p; }
     pub fn subscribe(&self) -> broadcast::Receiver<Out> { self.viewers.subscribe() }
     pub fn send_to_phone(&self, text: &str) {
         if let Some(p) = self.phone.lock().unwrap().as_ref() { let _ = p.send(text.to_string()); }
@@ -221,7 +223,7 @@ pub async fn run(cfg: Config, info: Arc<Mutex<ServerInfo>>) {
         phone_gen: Mutex::new(0),
         viewers,
         last_config: Mutex::new(None),
-        recordings: cfg.recordings.clone(),
+        recordings: Mutex::new(cfg.recordings.clone()),
         log_file,
         expected: Mutex::new(HashMap::new()),
         ca_pem: certs.2.clone(),
@@ -403,7 +405,7 @@ fn ok_json(v: serde_json::Value) -> Response {
 async fn api_upload(State(hub): State<Arc<Hub>>, Query(q): Query<TakeQuery>, body: Body) -> Response {
     let (Some(take), Some(file)) = (q.take, q.file) else { return err(StatusCode::BAD_REQUEST, "paramètres manquants") };
     if !safe(&take) || !safe(&file) { return err(StatusCode::BAD_REQUEST, "nom invalide"); }
-    let dir = hub.recordings.join(&take);
+    let dir = hub.rec_dir().join(&take);
     if let Err(e) = tokio::fs::create_dir_all(&dir).await { return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()); }
     let path = dir.join(&file);
     let seq = q.seq.unwrap_or(0);
@@ -426,7 +428,7 @@ async fn api_upload(State(hub): State<Arc<Hub>>, Query(q): Query<TakeQuery>, bod
 
 async fn api_take_write(State(hub): State<Arc<Hub>>, Query(q): Query<TakeQuery>, body: String) -> Response {
     let Some(take) = q.take.filter(|t| safe(t)) else { return err(StatusCode::BAD_REQUEST, "nom invalide") };
-    let path = hub.recordings.join(&take).join("take.json");
+    let path = hub.rec_dir().join(&take).join("take.json");
     let mut cur: serde_json::Value = tokio::fs::read_to_string(&path).await.ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(serde_json::json!({}));
     let new: serde_json::Value = match serde_json::from_str(&body) { Ok(v) => v, Err(e) => return err(StatusCode::BAD_REQUEST, &e.to_string()) };
     if let (Some(c), Some(n)) = (cur.as_object_mut(), new.as_object()) { for (k, v) in n { c.insert(k.clone(), v.clone()); } c.insert("id".into(), take.clone().into()); }
@@ -439,7 +441,7 @@ async fn api_take_write(State(hub): State<Arc<Hub>>, Query(q): Query<TakeQuery>,
 
 async fn api_takes(State(hub): State<Arc<Hub>>) -> Response {
     let mut takes = vec![];
-    if let Ok(mut rd) = tokio::fs::read_dir(&hub.recordings).await {
+    if let Ok(mut rd) = tokio::fs::read_dir(hub.rec_dir()).await {
         while let Ok(Some(e)) = rd.next_entry().await {
             let name = e.file_name().to_string_lossy().to_string();
             if name.starts_with('_') || !e.path().is_dir() { continue; }
@@ -459,13 +461,13 @@ async fn api_takes(State(hub): State<Arc<Hub>>) -> Response {
         }
     }
     takes.sort_by(|a, b| b["startedAt"].as_f64().unwrap_or(0.0).partial_cmp(&a["startedAt"].as_f64().unwrap_or(0.0)).unwrap_or(std::cmp::Ordering::Equal));
-    ok_json(serde_json::json!({ "dir": hub.recordings.to_string_lossy(), "takes": takes }))
+    ok_json(serde_json::json!({ "dir": hub.rec_dir().to_string_lossy(), "takes": takes }))
 }
 
 async fn api_file(State(hub): State<Arc<Hub>>, Query(q): Query<TakeQuery>, headers: HeaderMap) -> Response {
     let (Some(take), Some(file)) = (q.take, q.file) else { return err(StatusCode::BAD_REQUEST, "paramètres manquants") };
     if !safe(&take) || !safe(&file) { return err(StatusCode::BAD_REQUEST, "nom invalide"); }
-    let path = hub.recordings.join(&take).join(&file);
+    let path = hub.rec_dir().join(&take).join(&file);
     let Ok(mut f) = tokio::fs::File::open(&path).await else { return err(StatusCode::NOT_FOUND, "introuvable") };
     let size = f.metadata().await.map(|m| m.len()).unwrap_or(0);
     let mime = if file.ends_with(".mp4") { "video/mp4" } else if file.ends_with(".webm") { "video/webm" } else { "application/octet-stream" };
@@ -491,9 +493,9 @@ async fn api_file(State(hub): State<Arc<Hub>>, Query(q): Query<TakeQuery>, heade
 
 async fn api_take_delete(State(hub): State<Arc<Hub>>, Query(q): Query<TakeQuery>) -> Response {
     let Some(take) = q.take.filter(|t| safe(t)) else { return err(StatusCode::BAD_REQUEST, "nom invalide") };
-    let src = hub.recordings.join(&take);
+    let src = hub.rec_dir().join(&take);
     if !src.exists() { return err(StatusCode::NOT_FOUND, "introuvable"); }
-    let bin = hub.recordings.join("_corbeille");
+    let bin = hub.rec_dir().join("_corbeille");
     let _ = tokio::fs::create_dir_all(&bin).await;
     // un fichier encore ouvert (lecture en cours) peut bloquer le déplacement : on réessaie un peu, sans jamais planter
     for _ in 0..10 {

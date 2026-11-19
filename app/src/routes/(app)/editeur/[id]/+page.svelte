@@ -132,8 +132,8 @@
 
   function startExport() {
     if (!take || !exportFormats.length) return;
-    if (!renderQueue.ffmpegReady) { ffmpegDialog = true; return; }
-    renderQueue.add(take.id, exportFormats, quality, fps);
+    if (!take.real && !renderQueue.ffmpegReady) { ffmpegDialog = true; return; }
+    renderQueue.add(take.id, exportFormats, quality, fps, { normalize, lut: luts.get(luts.studio.id), lutIntensity: luts.studio.intensity });
     toasts.show("info", "Ajouté aux exports", `${exportFormats.length} format${exportFormats.length > 1 ? "s" : ""}`, { label: "Voir", run: () => goto("/rendus") });
   }
   function toggleFormat(f: Format) { exportFormats = exportFormats.includes(f) ? exportFormats.filter((x) => x !== f) : [...exportFormats, f]; }
@@ -244,7 +244,7 @@
           <Row label="Images/s"><Segmented size="sm" bind:value={fps} options={[{ value: 30, label: "30" }, { value: 60, label: "60" }]} /></Row>
           <Row label="Volume YouTube" hint="Normalise à −14 LUFS"><Toggle bind:checked={normalize} label="Normaliser le volume" /></Row>
         </Group>
-        {#if take.real}<p class="t-caption" style="margin:0">Prise réelle : l'export en MP4 arrive avec le moteur de rendu (Phase 7). Ici, l'export reste simulé.</p>{/if}
+        {#if take.real}<p class="t-caption" style="margin:0">L'export se fait à la vitesse de la vidéo : garde Connector ouvert pendant ce temps. Le fichier est enregistré dans le dossier de la prise.</p>{/if}
         <Button variant="primary" size="lg" icon="render" full disabled={!exportFormats.length} onclick={startExport}>
           Exporter {exportFormats.length > 1 ? `${exportFormats.length} formats` : ""}
         </Button>

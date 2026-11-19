@@ -5,7 +5,7 @@
   import Icon from "$lib/ui/Icon.svelte";
   import { studio } from "$lib/sim/studio.svelte";
 
-  let { onedit }: { onedit?: () => void } = $props();
+  let { onedit, standalone = false }: { onedit?: () => void; standalone?: boolean } = $props();
   const p = studio.prompter;
   let pos = $state({ x: 0, y: 0 });
   let scroller: HTMLDivElement | undefined = $state();
@@ -25,6 +25,10 @@
   onDestroy(() => cancelAnimationFrame(raf));
   $effect(() => { if (scroller && !p.running) scroller.scrollTop = p.position; });
 
+  async function closeMe() {
+    p.enabled = false;
+    if (standalone) { const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow"); getCurrentWebviewWindow().hide(); }
+  }
   function drag(e: PointerEvent) {
     if ((e.target as HTMLElement).closest("button")) return;
     const sx = e.clientX - pos.x, sy = e.clientY - pos.y;
@@ -34,8 +38,8 @@
   }
 </script>
 
-<div class="prompter" style="translate:{pos.x}px {pos.y}px" role="dialog" aria-label="Prompteur">
-  <div class="bar" onpointerdown={drag} role="toolbar" tabindex="-1">
+<div class="prompter" class:standalone style={standalone ? "" : `translate:${pos.x}px ${pos.y}px`} role="dialog" aria-label="Prompteur">
+  <div class="bar" onpointerdown={standalone ? undefined : drag} data-tauri-drag-region={standalone ? true : undefined} role="toolbar" tabindex="-1">
     <span class="t">Prompteur</span>
     <span class="hint">invisible dans la vidéo</span>
     <div class="ctl">
@@ -44,8 +48,8 @@
       <button title="Plus lent" onclick={() => (p.speed = Math.max(0.25, +(p.speed - 0.25).toFixed(2)))}>−</button>
       <span class="speed mono">×{p.speed.toFixed(2)}</span>
       <button title="Plus rapide" onclick={() => (p.speed = Math.min(3, +(p.speed + 0.25).toFixed(2)))}>+</button>
-      <button title="Modifier le texte" onclick={() => onedit?.()}><Icon name="text" size={13} /></button>
-      <button title="Fermer" onclick={() => (p.enabled = false)}><Icon name="x" size={13} /></button>
+      {#if !standalone}<button title="Modifier le texte" onclick={() => onedit?.()}><Icon name="text" size={13} /></button>{/if}
+      <button title="Fermer" onclick={closeMe}><Icon name="x" size={13} /></button>
     </div>
   </div>
   <div class="scroll" bind:this={scroller}>
@@ -56,6 +60,7 @@
 </div>
 
 <style>
+  .standalone { position: static !important; width: 100% !important; height: 100vh !important; border-radius: 12px; }
   .prompter { position: fixed; top: 54px; left: calc(50% - 230px + 104px); width: 460px; height: 250px; z-index: 40; background: rgba(10, 10, 12, 0.92); backdrop-filter: blur(20px); border: 1px solid #2a2a30; border-radius: 14px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); color: #fcfcfd; overflow: hidden; display: flex; flex-direction: column; }
   .bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 1px solid #2a2a30; cursor: grab; flex: none; }
   .t { font-weight: 600; font-size: 12px; }

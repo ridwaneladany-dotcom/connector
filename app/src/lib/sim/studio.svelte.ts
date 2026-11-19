@@ -108,6 +108,8 @@ class Studio {
   // ----- enregistrement -----
   start() {
     if (this.rec !== "idle") return;
+    if (library.freeSpace < 1e9) { toasts.show("error", "Disque presque plein", "Moins de 1 Go libre : libère de la place ou change de dossier (Préférences)."); return; }
+    if (library.freeSpace < 5e9) toasts.show("warning", "Espace disque faible", `${(library.freeSpace / 1e9).toFixed(1)} Go libres, soit environ ${Math.round(library.freeSpace / this.estimatedSizePerMin)} min d'enregistrement.`);
     this.elapsed = 0; this.layoutChanges = [{ t: 0, layout: this.layout }]; this.zoomEvents = 0;
     if (!this.countdown) return this.#begin();
     this.rec = "countdown"; this.count = 3;
@@ -124,7 +126,7 @@ class Studio {
     if (this.real) {
       const ok = await recorder.start({
         title: `Prise du ${new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" })} à ${new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`,
-        format: this.format, mic: audio.processedStream, // micro choisi, avec gain / niveau automatique
+        format: this.format, mic: audio.isPhone ? null : audio.processedStream, phoneMic: audio.isPhone, // micro choisi (gain / niveau auto) ou micro de l'iPhone
       });
       if (!ok) this.real = false;
       else recorder.logScene(0, this.layout, $state.snapshot(this.settings), this.active.name);
@@ -141,6 +143,11 @@ class Studio {
     }).then((d) => (this.#disarm = d)).catch(() => {});
     if (this.prompter.enabled) { this.prompter.position = 0; this.prompter.running = true; }
     this.#timer = setInterval(() => { if (this.rec === "recording") this.elapsed += 0.1; }, 100);
+    const disk = setInterval(async () => {
+      if (this.rec === "idle") { clearInterval(disk); return; }
+      await library.refreshDisk();
+      if (library.freeSpace < 1e9) { clearInterval(disk); toasts.show("error", "Disque plein", "La prise a été arrêtée proprement pour ne rien perdre."); this.stop(); }
+    }, 15000);
   }
   togglePause() {
     if (this.rec === "recording") { this.rec = "paused"; this.prompter.running = false; }

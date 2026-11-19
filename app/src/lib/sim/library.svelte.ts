@@ -99,6 +99,13 @@ class Library {
     } catch {}
   }
   folder = $state("");
+  /** Espace libre réel sur le disque du dossier des prises. */
+  async refreshDisk() {
+    const { diskFree } = await import("$lib/system.svelte");
+    if (!this.folder) await this.loadReal();
+    const free = await diskFree(this.folder);
+    if (free !== null) this.freeSpace = free;
+  }
 
   addFromStudio(p: { duration: number; format: Format; layout: LayoutId; changes: { t: number; layout: LayoutId }[]; zooms: number }): Take {
     const take = makeTake(`Prise du ${new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`, 0, new Date().getHours(), p.duration, p.format, "brut", [p.layout], 0);

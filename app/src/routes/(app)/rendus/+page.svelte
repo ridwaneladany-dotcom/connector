@@ -5,9 +5,11 @@
   import Icon from "$lib/ui/Icon.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import { renderQueue } from "$lib/sim/render.svelte";
+  import { library } from "$lib/sim/library.svelte";
   import { prefs } from "$lib/sim/prefs.svelte";
   import { toasts } from "$lib/sim/toast.svelte";
   import { duration } from "$lib/format";
+  import { openFile, revealFile } from "$lib/platform";
 
   const done = $derived(renderQueue.jobs.filter((j) => j.status === "fini" || j.status === "annule").length);
 </script>
@@ -29,13 +31,14 @@
             <div class="row" style="gap:8px"><b class="name">{j.file}</b>
               {#if j.status === "fini"}<Pill tone="blue"><Icon name="check" size={11} stroke={2.2} /> Terminé</Pill>
               {:else if j.status === "annule"}<Pill>Annulé</Pill>
+              {:else if j.status === "erreur"}<Pill tone="rec">Erreur</Pill>
               {:else if j.status === "attente"}<Pill>En attente</Pill>{/if}
             </div>
             {#if j.status === "rendu" || j.status === "attente"}
               <div class="bar"><i style="width:{j.progress * 100}%"></i></div>
-              <div class="t-caption">{j.status === "rendu" ? `${Math.round(j.progress * 100)} % · environ ${duration(j.eta)} restantes` : "Démarre après l'export en cours"} · {j.quality === "haute" ? "Haute qualité" : "Standard"} · {j.fps} i/s · Quick Sync</div>
+              <div class="t-caption">{j.status === "rendu" ? `${Math.round(j.progress * 100)} % · environ ${duration(j.eta)} restantes` : "Démarre après l'export en cours"} · {j.quality === "haute" ? "Haute qualité" : "Standard"} · {j.fps} i/s · {j.real ? "encodeur matériel" : "simulation"}</div>
             {:else}
-              <div class="t-caption mono">{prefs.folder}\Exports\{j.file}</div>
+              <div class="t-caption mono">{j.error ?? (j.real ? [library.folder, j.takeId, j.file].join("\\") : `${prefs.folder}\Exports\${j.file}`)}</div>
             {/if}
           </div>
           {#if j.status === "fini"}

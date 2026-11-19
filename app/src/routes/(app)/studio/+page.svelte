@@ -33,7 +33,12 @@
   import { chrono, size } from "$lib/format";
 
   import { onMount } from "svelte";
-  onMount(() => { audio.acquire(); return () => audio.release(); });
+  import { isTauri } from "$lib/platform";
+  import { prompterWindow, setCaptureExclusion } from "$lib/system.svelte";
+  onMount(() => { audio.acquire(); library.refreshDisk(); return () => audio.release(); });
+  // prompteur : fenêtre séparée invisible dans les captures (app installée), panneau sinon
+  $effect(() => { const p = $state.snapshot(studio.prompter); if (isTauri) prompterWindow(p.enabled, p); });
+  $effect(() => { setCaptureExclusion(studio.excludeSelf); });
   let cursor = $state<{ x: number; y: number } | null>({ x: 0.42, y: 0.46 });
   let customize = $state(false);
   let renaming = $state<number | null>(null);
@@ -75,7 +80,7 @@
     {:else if recorder.phase === "finalizing"}<Status kind="warn" text="Enregistrement des fichiers…" />
     {:else}<Status kind={phone.connected ? "ok" : "off"} text={phone.connected ? "Prêt à enregistrer" : "iPhone non connecté"} />{/if}
     {#if recorder.available}
-      <Pill tone={liveFeed.live || recorder.screen ? "blue" : "neutral"}>{liveFeed.live || recorder.screen ? `Enregistrement réel : ${[liveFeed.live && "caméra iPhone", recorder.screen && "écran", "micro PC"].filter(Boolean).join(" + ")}` : "Simulation"}</Pill>
+      <Pill tone={liveFeed.live || recorder.screen ? "blue" : "neutral"}>{liveFeed.live || recorder.screen ? `Enregistrement réel : ${[liveFeed.live && "caméra iPhone", recorder.screen && "écran", audio.isPhone ? "micro iPhone" : "micro PC"].filter(Boolean).join(" + ")}` : "Simulation"}</Pill>
     {/if}
     {#if recorder.error}<Pill tone="warn">{recorder.error}</Pill>{/if}
   {/snippet}
@@ -240,7 +245,7 @@
   </div>
 </Page>
 
-{#if studio.prompter.enabled}<Prompter onedit={() => (prompterDialog = true)} />{/if}
+{#if studio.prompter.enabled && !isTauri}<Prompter onedit={() => (prompterDialog = true)} />{/if}
 
 <Dialog bind:open={prompterDialog} title="Prompteur" width={600}>
   <div class="pdlg">

@@ -109,7 +109,7 @@
 
         <Group title="Démarrage">
           <Row label="Lancer avec Windows" hint="Connector démarre réduit dans la barre des tâches">
-            <Toggle bind:checked={prefs.launchAtStartup} label="Lancer avec Windows" onchange={() => prefs.save()} />
+            <Toggle bind:checked={prefs.launchAtStartup} label="Lancer avec Windows" onchange={(v) => { prefs.save(); import("$lib/system.svelte").then((m) => m.setAutostart(v)); }} />
           </Row>
         </Group>
 

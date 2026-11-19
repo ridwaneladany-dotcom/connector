@@ -61,6 +61,42 @@ fn webcam_enable(state: tauri::State<Arc<webcam::Webcam>>, enabled: bool) {
     state.enabled.store(enabled, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Exclut (ou non) les fenêtres de Connector des captures d'écran (PRD F4.12). Le prompteur l'est toujours.
+#[tauri::command]
+fn set_capture_exclusion(app: AppHandle, enabled: bool) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE};
+    for (label, exclude) in [("main", enabled), ("tray", enabled), ("prompteur", true)] {
+        if let Some(w) = app.get_webview_window(label) {
+            if let Ok(h) = w.hwnd() {
+                unsafe { let _ = SetWindowDisplayAffinity(HWND(h.0 as _), if exclude { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }); }
+            }
+        }
+    }
+}
+
+/// Espace libre (octets) sur le disque du dossier donné (PRD F4.10).
+#[tauri::command]
+fn disk_free(path: String) -> u64 {
+    use windows::core::HSTRING;
+    use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let mut avail = 0u64;
+    let p = HSTRING::from(path.as_str());
+    unsafe { let _ = GetDiskFreeSpaceExW(&p, Some(&mut avail), None, None); }
+    avail
+}
+
+/// Change le dossier des prises (mémorisé dans config.json).
+#[tauri::command]
+fn set_recordings_dir(app: AppHandle, state: tauri::State<Arc<Mutex<server::ServerInfo>>>, path: String) -> Result<(), String> {
+    let p = std::path::PathBuf::from(&path);
+    std::fs::create_dir_all(&p).map_err(|e| e.to_string())?;
+    if let Some(h) = server::HUB.get() { h.set_rec_dir(p.clone()); }
+    state.lock().unwrap().recordings = path.clone();
+    let cfg = app.path().app_data_dir().map_err(|e| e.to_string())?.join("config.json");
+    std::fs::write(cfg, serde_json::json!({ "recordings": path }).to_string()).map_err(|e| e.to_string())
+}
+
 /// Quitte vraiment l'application (la fermeture de la fenêtre ne fait que la masquer).
 #[tauri::command]
 fn quit_app(app: AppHandle) {
@@ -103,10 +139,24 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![open_main, quit_app, cursor_rel, server_info, webcam_status, webcam_enable])
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
+        .invoke_handler(tauri::generate_handler![open_main, quit_app, cursor_rel, server_info, webcam_status, webcam_enable, set_capture_exclusion, disk_free, set_recordings_dir])
         .setup(|app| {
             // Serveur local : iPhone (HTTPS), interface (HTTP localhost), installation du certificat
-            let recordings = app.path().video_dir().unwrap_or_else(|_| std::env::temp_dir()).join("Connector");
+            // dossier des prises : Vidéos\Connector (en développement : variable CONNECTOR_RECORDINGS)
+            let saved = app.path().app_data_dir().ok()
+                .and_then(|d| std::fs::read_to_string(d.join("config.json")).ok())
+                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                .and_then(|v| v.get("recordings").and_then(|x| x.as_str()).map(std::path::PathBuf::from));
+            let recordings = std::env::var("CONNECTOR_RECORDINGS").map(std::path::PathBuf::from).ok().or(saved)
+                .unwrap_or_else(|| app.path().video_dir().unwrap_or_else(|_| std::env::temp_dir()).join("Connector"));
+            // lancé avec Windows : on démarre réduit dans la barre des tâches
+            if std::env::args().any(|a| a == "--minimized") {
+                if let Some(w) = app.get_webview_window("main") { let _ = w.hide(); }
+            }
+            // Connector masqué des captures par défaut ; le prompteur toujours
+            set_capture_exclusion(app.handle().clone(), true);
             let data_dir = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("Connector"));
             let info = Arc::new(Mutex::new(server::ServerInfo {
                 ips: vec![], recordings: recordings.to_string_lossy().to_string(),
@@ -158,6 +208,10 @@ pub fn run() {
                 let _ = window.hide();
             }
             // Le panneau de la barre des tâches se ferme dès qu'il perd le focus
+            ("prompteur", WindowEvent::CloseRequested { api, .. }) => {
+                api.prevent_close();
+                let _ = window.hide();
+            }
             ("tray", WindowEvent::Focused(false)) => {
                 let _ = window.hide();
             }

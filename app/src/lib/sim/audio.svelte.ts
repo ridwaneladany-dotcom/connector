@@ -1,3 +1,5 @@
+import { liveFeed } from "$lib/live/feed.svelte";
+
 // Audio RÉEL (PRD F3) : vrais micros Windows, vrai niveau, gain / niveau automatique / réduction du bruit
 // appliqués par une chaîne Web Audio, test 5 s avec réécoute. Le Studio enregistre ce micro traité.
 
@@ -19,6 +21,8 @@ class AudioEngine {
   testState = $state<"idle" | "recording" | "playing">("idle");
   testProgress = $state(0);
   #testUrl: string | null = null;
+  #phoneLevelAt = 0;
+  get isPhone() { return this.selected === "iphone"; }
 
   #users = 0;
   #ctx: AudioContext | null = null;
@@ -40,6 +44,19 @@ class AudioEngine {
       if (typeof s.noise === "boolean") this.noise = s.noise;
     } catch {}
     navigator.mediaDevices?.addEventListener?.("devicechange", () => this.refreshDevices(true));
+    // micro de l'iPhone : niveau envoyé par le téléphone
+    liveFeed.on((m) => {
+      if (m.t === "alevel" && this.isPhone) { this.level = this.level * 0.5 + m.v * 0.5; this.peak = Math.max(this.level, this.peak - 0.02); this.active = true; this.#phoneLevelAt = performance.now(); }
+      if (m.t === "audio-error") this.error = `iPhone : ${m.error}`;
+    });
+    setInterval(() => { if (this.isPhone && performance.now() - this.#phoneLevelAt > 1500) { this.active = false; this.level = 0; } }, 500);
+    // l'option iPhone devient disponible quand l'iPhone est connecté
+    $effect.root(() => $effect(() => {
+      const live = liveFeed.live;
+      const d = this.devices.find((x) => x.id === "iphone");
+      if (d) d.disabled = !live;
+      if (d) d.detail = live ? "Micro de l'iPhone · Studio uniquement" : "Connecte l'iPhone pour l'utiliser";
+    }));
   }
   #save() { try { localStorage.setItem(KEY, JSON.stringify({ selected: this.selected, gains: this.gains, agc: this.agc, noise: this.noise })); } catch {} }
 
@@ -61,7 +78,7 @@ class AudioEngine {
           detail: /usb|wireless|sans fil|bluetooth|rode|dji|hollyland|boya/i.test(d.label) ? "Micro externe" : /array|réseau|intégr|realtek|internal/i.test(d.label) ? "Micro intégré du PC" : "Entrée audio",
           kind: /usb|wireless|sans fil|bluetooth|rode|dji|hollyland|boya/i.test(d.label) ? "usb" : "pc",
         }));
-      devices.push({ id: "iphone", name: "iPhone 13", detail: "Bientôt : le son de l'iPhone n'est pas encore transporté", kind: "iphone", disabled: true });
+      devices.push({ id: "iphone", name: "iPhone 13", detail: liveFeed.live ? "Micro de l'iPhone · Studio uniquement" : "Connecte l'iPhone pour l'utiliser", kind: "iphone", disabled: !liveFeed.live });
       this.devices = devices;
       if (!devices.some((d) => d.id === this.selected && !d.disabled)) this.selected = devices[0]?.id ?? "default";
       if (reopen && this.#users) await this.#open();
@@ -80,6 +97,7 @@ class AudioEngine {
 
   async select(id: string) {
     if (this.devices.find((d) => d.id === id)?.disabled) return;
+    if (this.isPhone && id !== "iphone") liveFeed.send({ t: "audio-monitor", on: false });
     this.selected = id; this.#save();
     if (this.#users) await this.#open();
   }
@@ -90,6 +108,7 @@ class AudioEngine {
   async #open() {
     this.#close(false);
     this.error = "";
+    if (this.isPhone) { liveFeed.send({ t: "audio-monitor", on: true }); return; }
     try {
       this.#stream = await navigator.mediaDevices.getUserMedia({
         audio: { deviceId: this.selected === "default" ? undefined : { exact: this.selected }, echoCancellation: false, noiseSuppression: this.noise, autoGainControl: false, channelCount: 1 },
@@ -140,6 +159,7 @@ class AudioEngine {
     this.#raf = requestAnimationFrame(tick);
   }
   #close(all = true) {
+    if (this.isPhone) liveFeed.send({ t: "audio-monitor", on: false });
     cancelAnimationFrame(this.#raf);
     this.#stream?.getTracks().forEach((t) => t.stop());
     this.#stream = null; this.#analyser = null; this.#gain = null; this.#comp = null; this.#makeup = null; this.#dest = null;
