@@ -20,6 +20,7 @@
   import Pill from "$lib/ui/Pill.svelte";
   import Dialog from "$lib/ui/Dialog.svelte";
   import { FORMATS, LAYOUTS, BACKGROUNDS, defaultSettings, type Background } from "$lib/layouts";
+  import { uploadAsset } from "$lib/assets";
   import { studio } from "$lib/sim/studio.svelte";
   import { audio } from "$lib/sim/audio.svelte";
   import { phone } from "$lib/sim/phone.svelte";
@@ -35,7 +36,14 @@
   import { onMount } from "svelte";
   import { isTauri } from "$lib/platform";
   import { prompterWindow, setCaptureExclusion } from "$lib/system.svelte";
-  onMount(() => { audio.acquire(); library.refreshDisk(); return () => audio.release(); });
+  onMount(() => {
+    audio.acquire(); library.refreshDisk();
+    return () => {
+      audio.release();
+      // en quittant le Studio (hors prise), on arrête la capture d'écran : elle coûte du processeur en continu
+      if (studio.rec === "idle") recorder.stopScreen();
+    };
+  });
   // prompteur : fenêtre séparée invisible dans les captures (app installée), panneau sinon
   $effect(() => { const p = $state.snapshot(studio.prompter); if (isTauri) prompterWindow(p.enabled, p); });
   $effect(() => { setCaptureExclusion(studio.excludeSelf); });
@@ -44,8 +52,37 @@
   let renaming = $state<number | null>(null);
   let dragFrom = $state<number | null>(null);
   let dragOver = $state<number | null>(null);
+  let dragging = $state(false);
+  let justDragged = false;
+
+  /** Glisser une scène à la souris : clic maintenu puis déplacement vers sa nouvelle place. */
+  function pressScene(e: PointerEvent, i: number) {
+    if (e.button !== 0 || recording || renaming !== null || (e.target as HTMLElement).closest("button, input")) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    dragFrom = i; dragging = false; dragOver = i;
+    const move = (ev: PointerEvent) => {
+      if (!dragging && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      dragging = true;
+      const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("[data-scene-index]") as HTMLElement | null;
+      if (el) dragOver = +el.dataset.sceneIndex!;
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+      if (dragging && dragFrom !== null && dragOver !== null && dragOver !== dragFrom) studio.moveScene(dragFrom, dragOver);
+      justDragged = dragging; setTimeout(() => (justDragged = false), 0);
+      dragFrom = null; dragOver = null; dragging = false;
+    };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  }
   let prompterDialog = $state(false);
   let fileInput: HTMLInputElement | undefined = $state();
+  let logoInput: HTMLInputElement | undefined = $state();
+  async function pickLogo(e: Event) {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    studio.overlay.src = await uploadAsset(f); studio.saveOverlay();
+    (e.target as HTMLInputElement).value = "";
+  }
   const recording = $derived(studio.rec === "recording" || studio.rec === "paused");
   const zoomKeys = $derived(prefs.hotkeys.find((h) => h.id === "zoom")?.keys ?? ["Ctrl", "W"]);
   const hoursLeft = $derived(library.freeSpace / (studio.estimatedSizePerMin * 60));
@@ -60,10 +97,10 @@
     else if (!e.shiftKey && /^Digit[1-9]$/.test(e.code)) { e.preventDefault(); studio.setSceneByIndex(+e.code.slice(5) - 1); }
     else if (!e.shiftKey && e.code === "KeyW") { e.preventDefault(); studio.triggerZoom(cursor?.x ?? 0.5, cursor?.y ?? 0.5); }
   }
-  function pickImage(e: Event) {
+  async function pickImage(e: Event) {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (!f) return;
-    studio.settings.bgImage = URL.createObjectURL(f);
+    studio.settings.bgImage = await uploadAsset(f);
     studio.settings.background = "image";
     if (studio.settings.margin < 0.03) studio.settings.margin = 0.05;
   }
@@ -94,7 +131,7 @@
         <div class="frame" class:portrait={studio.format === "9:16"} class:square={studio.format === "1:1"}>
           <Composition format={studio.format} layout={studio.layout} settings={studio.settings} zoom={studio.zoom} cursor={studio.smoothCursor ? cursor : null}
             editable live output={false} centerStage={framing.studio} screenStream={recorder.screen}
-            lut={luts.get(luts.studio.id)} lutIntensity={luts.studio.intensity}
+            lut={luts.get(luts.studio.id)} lutIntensity={luts.studio.intensity} overlay={studio.overlay}
             onmovecam={(p) => (studio.settings.camPos = p)}
             onswap={() => (studio.settings.swap = !studio.settings.swap)}
             oncontextmenu={(e, x, y) => { if (e.ctrlKey) studio.triggerZoom(x, y); }}
@@ -113,14 +150,10 @@
       <!-- Barre de scènes (façon OBS) -->
       <div class="scenes" role="tablist" aria-label="Scènes">
         {#each studio.scenes as s, i (s.id)}
-          <div class="scene" class:on={s.id === studio.activeId} class:dragover={dragOver === i} role="tab" aria-selected={s.id === studio.activeId} tabindex="0"
-            draggable={!recording && renaming !== s.id}
-            ondragstart={(e) => { dragFrom = i; e.dataTransfer?.setData("text/plain", String(i)); }}
-            ondragover={(e) => { e.preventDefault(); dragOver = i; }}
-            ondragleave={() => { if (dragOver === i) dragOver = null; }}
-            ondrop={(e) => { e.preventDefault(); if (dragFrom !== null) studio.moveScene(dragFrom, i); dragFrom = null; dragOver = null; }}
-            ondragend={() => { dragFrom = null; dragOver = null; }}
-            onclick={() => studio.setScene(s.id)} ondblclick={() => startRename(s.id)} onkeydown={(e) => e.key === "Enter" && studio.setScene(s.id)}>
+          <div class="scene" class:on={s.id === studio.activeId} class:dragover={dragOver === i && dragFrom !== i} class:lifted={dragFrom === i && dragging}
+            role="tab" aria-selected={s.id === studio.activeId} tabindex="0" data-scene-index={i}
+            onpointerdown={(e) => pressScene(e, i)}
+            onclick={() => { if (!justDragged) studio.setScene(s.id); }} ondblclick={() => startRename(s.id)} onkeydown={(e) => e.key === "Enter" && studio.setScene(s.id)}>
             <div class="sthumb"><LayoutThumb layout={s.layout} format={studio.format} settings={s.settings} selected={s.id === studio.activeId} /></div>
             {#if renaming === s.id}
               <input id="scene-{s.id}" class="rename" bind:value={s.name} onblur={() => (renaming = null)} onkeydown={(e) => (e.key === "Enter" || e.key === "Escape") && (renaming = null)} />
@@ -128,8 +161,11 @@
               <span class="sname">{s.name}</span>
             {/if}
             {#if i < 9}<span class="skey">{i + 1}</span>{/if}
+            {#if renaming !== s.id}
+              <button class="sedit" title="Renommer la scène" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); startRename(s.id); }}><Icon name="text" size={11} /></button>
+            {/if}
             {#if studio.scenes.length > 1 && !recording}
-              <button class="sdel" title="Supprimer la scène" onclick={(e) => { e.stopPropagation(); studio.removeScene(s.id); }}><Icon name="x" size={11} /></button>
+              <button class="sdel" onpointerdown={(e) => e.stopPropagation()} title="Supprimer la scène" onclick={(e) => { e.stopPropagation(); studio.removeScene(s.id); }}><Icon name="x" size={11} /></button>
             {/if}
           </div>
         {/each}
@@ -167,7 +203,7 @@
         <p class="t-caption tip"><Icon name="cursor" size={12} /> {studio.layout === "bulle" ? "Glisse ta bulle dans l'aperçu pour la placer où tu veux." : twoBlocks ? "Glisse ta caméra de l'autre côté pour inverser." : "Double-clique sur une scène pour la renommer."}</p>
       </div>
 
-      <Group title="Fond">
+      <Group title="Fond et cadres">
         <div class="swatches">
           {#each bgKeys as k}
             <button class="sw" class:on={studio.settings.background === k} style="background:{BACKGROUNDS[k].css}" title={BACKGROUNDS[k].label} aria-label={BACKGROUNDS[k].label}
@@ -180,6 +216,23 @@
           <input bind:this={fileInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onchange={pickImage} />
         </div>
         <Row label="Marges" hint="Laisse voir le fond autour de l'écran"><div style="width:110px"><Slider bind:value={studio.settings.margin} min={0} max={0.08} step={0.005} label="Marges" /></div></Row>
+        <Row label="Style des cadres" hint={(studio.settings.frameStyle ?? "relief") === "relief" ? "Ombre douce, liseré et léger dégradé : les cadres semblent surélevés" : undefined}>
+          <Segmented size="sm" value={studio.settings.frameStyle ?? "relief"} onchange={(v) => (studio.settings.frameStyle = v)} options={[{ value: "plat", label: "Plat" }, { value: "ombre", label: "Ombre" }, { value: "relief", label: "Relief" }]} />
+        </Row>
+      </Group>
+
+      <Group title="Logo" footer="Incrusté sur toute la vidéo, dans l'aperçu et à l'export.">
+        <Row label={studio.overlay.src ? "Ton logo" : "Ajouter un logo"} hint="PNG transparent conseillé">
+          {#if studio.overlay.src}<img class="logothumb" src={studio.overlay.src} alt="" />{/if}
+          <Button size="sm" onclick={() => logoInput?.click()}>{studio.overlay.src ? "Changer…" : "Importer…"}</Button>
+          <input bind:this={logoInput} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onchange={pickLogo} />
+        </Row>
+        {#if studio.overlay.src}
+          <Row label="Position"><Segmented size="sm" value={studio.overlay.corner} onchange={(v) => { studio.overlay.corner = v; studio.saveOverlay(); }} options={[{ value: "tl", label: "↖" }, { value: "tr", label: "↗" }, { value: "bl", label: "↙" }, { value: "br", label: "↘" }]} /></Row>
+          <Row label="Taille"><div style="width:110px"><Slider bind:value={studio.overlay.size} min={0.04} max={0.3} step={0.005} label="Taille du logo" oninput={() => studio.saveOverlay()} /></div></Row>
+          <Row label="Opacité"><div style="width:110px"><Slider bind:value={studio.overlay.opacity} min={0.2} max={1} step={0.02} label="Opacité du logo" oninput={() => studio.saveOverlay()} /></div></Row>
+          <Row label="Retirer le logo"><Button size="sm" variant="danger" onclick={() => { studio.overlay.src = null; studio.saveOverlay(); }}>Retirer</Button></Row>
+        {/if}
       </Group>
 
       <Group title="Caméra">
@@ -201,7 +254,6 @@
           <Icon name={customize ? "chevdown" : "chevron"} size={13} /> Plus de réglages
         </button>
         {#if customize}
-          <Row label="Ombre"><Toggle bind:checked={studio.settings.shadow} label="Ombre" /></Row>
           <Row label="Contour blanc"><Toggle bind:checked={studio.settings.border} label="Contour" /></Row>
           <Row label="Arrondi des blocs"><div style="width:110px"><Slider bind:value={studio.settings.radius} min={0} max={28} step={1} label="Arrondi" /></div></Row>
           <Row label="Réinitialiser la scène"><Button size="sm" variant="ghost" onclick={() => (studio.settings = { ...defaultSettings })}>Réinitialiser</Button></Row>
@@ -285,8 +337,11 @@
   .scene { position: relative; flex: none; width: 112px; display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); cursor: pointer; text-align: left; transition: border-color 0.15s, background 0.15s; }
   .scene:hover { border-color: var(--line-strong); }
   .scene.on { border-color: var(--blue); background: var(--blue-tint); }
-  .scene.dragover { border-style: dashed; border-color: var(--blue); }
-  .scene[draggable="true"] { cursor: grab; }
+  .scene { touch-action: none; }
+  .scene.dragover { border-style: dashed; border-color: var(--blue); transform: translateX(4px); }
+  .scene.lifted { opacity: 0.55; transform: scale(0.97); cursor: grabbing; }
+  .sedit { position: absolute; top: 9px; right: 31px; width: 18px; height: 18px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, 0.6); color: #fff; display: none; place-items: center; cursor: pointer; padding: 0; }
+  .scene:hover .sedit { display: grid; }
   .sthumb { pointer-events: none; }
   .sthumb :global(.lt) { width: 100%; padding: 4px; border: 0; background: var(--bg-2); box-shadow: none !important; }
   .sname { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
@@ -313,6 +368,7 @@
   .sw { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line-strong); cursor: pointer; padding: 0; display: grid; place-items: center; color: var(--txt-2); }
   .sw.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--blue); }
   .sw.img { background: var(--bg-3); border-style: dashed; }
+  .logothumb { height: 26px; max-width: 70px; object-fit: contain; border-radius: 4px; background: var(--bg-3); }
   .disclose { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--blue-text); font-weight: 500; padding: 8px 14px; cursor: pointer; width: 100%; text-align: left; border-top: 1px solid var(--line); }
   .pdlg { display: flex; flex-direction: column; gap: 10px; color: var(--txt); }
   textarea { width: 100%; resize: vertical; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg-2); padding: 12px; font-size: 14px; line-height: 1.5; user-select: text; }

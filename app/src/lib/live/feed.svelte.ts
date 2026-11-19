@@ -28,7 +28,7 @@ class LiveFeed {
   #ws: WebSocket | null = null;
   #decoder: VideoDecoder | null = null;
   #waitingKey = true;
-  #canvases = new Set<HTMLCanvasElement>();
+  #canvases = new Map<HTMLCanvasElement, number>(); // canvas → échelle (fond flou : petite image)
   #pending = new Map<number, number>();
   #frames = 0; #bytes = 0; #lats: number[] = []; #lastFrame = 0;
   #started = false;
@@ -50,7 +50,13 @@ class LiveFeed {
     }, 1000);
   }
 
-  attach(c: HTMLCanvasElement) { this.#canvases.add(c); this.requestKeyframe(); return () => this.#canvases.delete(c); }
+  /** Abonne un canvas aux images. `scale` < 1 : image réduite (ex. fond flou), beaucoup moins coûteuse. */
+  attach(c: HTMLCanvasElement, scale = 1) {
+    const resume = this.#canvases.size === 0;
+    this.#canvases.set(c, scale);
+    if (resume) { this.#waitingKey = true; this.requestKeyframe(); }
+    return () => { this.#canvases.delete(c); };
+  }
   requestKeyframe() { this.#send({ t: "keyframe" }); }
   setZoom(z: number) { this.#send({ t: "zoom", v: z }); }
   setFacing(f: Facing) { this.#send({ t: "facing", v: f }); }
@@ -93,14 +99,13 @@ class LiveFeed {
     this.#decoder = new VideoDecoder({
       output: (frame) => {
         const cap = this.#pending.get(frame.timestamp); this.#pending.delete(frame.timestamp);
-        for (const c of this.#canvases) {
-          if (c.width !== frame.displayWidth || c.height !== frame.displayHeight) { c.width = frame.displayWidth; c.height = frame.displayHeight; }
-          c.getContext("2d")?.drawImage(frame, 0, 0);
+        for (const [c, k] of this.#canvases) {
+          const w = Math.max(2, Math.round(frame.displayWidth * k)), h = Math.max(2, Math.round(frame.displayHeight * k));
+          if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+          c.getContext("2d")?.drawImage(frame, 0, 0, w, h);
         }
         frame.close();
         if (cap) this.#lats.push(Date.now() - cap);
-        this.#frames++; this.#lastFrame = performance.now();
-        if (!this.receiving) this.receiving = true; // statut « connecté » immédiat
       },
       error: () => { this.#waitingKey = true; setTimeout(() => this.#makeDecoder(), 0); },
     });
@@ -113,8 +118,13 @@ class LiveFeed {
     const dv = new DataView(buf);
     const key = dv.getUint8(1) === 1, cap = dv.getFloat64(2), ts = dv.getFloat64(10);
     this.#bytes += buf.byteLength;
+    // « connecté » dès qu'un paquet arrive (indépendant du décodage)
+    this.#frames++; this.#lastFrame = performance.now();
+    if (!this.receiving) this.receiving = true;
     if (this.#packetListeners.size) { const data = new Uint8Array(buf, 18); for (const fn of this.#packetListeners) fn({ key, cap, data }); }
     if (!this.#decoder || this.#decoder.state !== "configured") return;
+    // personne n'affiche la caméra : on ne décode pas (gros gain CPU / GPU) ; reprise sur la prochaine image clé
+    if (this.#canvases.size === 0) { this.#waitingKey = true; return; }
     if (this.#waitingKey && !key) return;
     this.#waitingKey = false;
     this.#pending.set(ts, cap);

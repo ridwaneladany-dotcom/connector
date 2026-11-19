@@ -13,7 +13,18 @@
   import { toasts } from "$lib/sim/toast.svelte";
   import { duration, size, relativeDate } from "$lib/format";
   import { onMount } from "svelte";
-  onMount(() => { library.loadReal(); });
+  import { makeThumb } from "$lib/media/thumbs";
+  // vignettes fixes : générées une seule fois par prise (pas de vidéos lourdes qui tournent ici)
+  onMount(async () => {
+    await library.loadReal();
+    for (const t of library.takes) {
+      if (!t.real || t.thumb) continue;
+      const src = t.media?.camera ?? t.media?.screen;
+      if (!src) continue;
+      const url = await makeThumb(t.id, src, Math.min(3, t.duration / 3));
+      if (url) t.thumb = url;
+    }
+  });
 
   let filter = $state<"tout" | "brut" | "rendu">("tout");
   let menuFor = $state<string | null>(null);
@@ -58,7 +69,7 @@
           <button class="thumb" onclick={() => goto(`/editeur/${t.id}`)} aria-label="Ouvrir {t.title}">
             <div class="tw" class:v={t.format === "9:16"} class:sq={t.format === "1:1"}>
               {#if t.real}
-                <Composition format={t.format} layout={t.segments[0].layout} still cameraSrc={t.media?.camera ?? null} screenSrc={t.media?.screen ?? null} time={Math.min(2, t.duration / 2)} offsets={{ camera: t.offsets?.camera ?? 0, screen: t.offsets?.screen ?? 0 }} />
+                {#if t.thumb}<img class="poster" src={t.thumb} alt="" loading="lazy" />{:else}<div class="poster ph"><Icon name="lib" size={22} /></div>{/if}
               {:else}
                 <Composition format={t.format} layout={t.segments[Math.min(1, t.segments.length - 1)].layout} still />
               {/if}
@@ -115,6 +126,8 @@
   .thumb { position: relative; aspect-ratio: 16 / 10; border-radius: var(--r-lg); background: var(--bg-2); border: 1px solid var(--line); display: grid; place-items: center; padding: 10px; cursor: pointer; overflow: hidden; transition: border-color 0.15s, transform 0.15s; }
   .thumb:hover { border-color: var(--blue); }
   .tw { width: 100%; }
+  .poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #0b0b0d; }
+  .poster.ph { display: grid; place-items: center; color: var(--txt-3); }
   .tw.v { width: auto; height: 100%; aspect-ratio: 9 / 16; }
   .tw.sq { width: auto; height: 100%; aspect-ratio: 1; }
   .tw :global(.comp) { border-radius: 6px; pointer-events: none; }

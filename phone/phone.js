@@ -255,7 +255,8 @@ function encodeFrame(raw, capturePerfMs) {
   const tooBusy = encoder.encodeQueueSize > 2 || (ws?.bufferedAmount ?? 0) > maxBacklog;
   if (tooBusy || ws?.readyState !== 1) { dropped++; dropsThisSecond++; forceKey = true; frame.close(); return; }
   captureTimes.set(frame.timestamp, serverTime(capturePerfMs));
-  const key = forceKey || frameCount % 60 === 0;
+  // pendant une prise : une image clé par seconde (montage plus fluide), sinon toutes les 2 s
+  const key = forceKey || frameCount % (boost > 1 ? 30 : 60) === 0;
   encoder.encode(frame, { keyFrame: key });
   forceKey = false; frameCount++;
   frame.close();

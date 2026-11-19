@@ -2,7 +2,7 @@
 // inversion, zooms, LUT) puis encode en H.264 avec l'encodeur matériel du PC (WebCodecs → Quick Sync),
 // avec le son du micro (normalisé), dans un MP4 écrit au fil de l'eau à côté de la prise.
 import { Muxer, StreamTarget } from "mp4-muxer";
-import { computeFrame, defaultSettings, BACKGROUNDS, type Format, type LayoutSettings, type Rect } from "$lib/layouts";
+import { computeFrame, defaultSettings, overlayRect, BACKGROUNDS, type Format, type LayoutSettings, type Rect } from "$lib/layouts";
 import type { Take } from "$lib/sim/library.svelte";
 import type { Lut } from "$lib/lut/lut.svelte";
 import { LutProcessor } from "$lib/lut/processor";
@@ -28,7 +28,8 @@ function video(src: string) {
   return new Promise<HTMLVideoElement>((res, rej) => { v.onloadeddata = () => res(v); v.onerror = () => rej(new Error(`lecture impossible : ${src}`)); });
 }
 function image(src: string) {
-  return new Promise<HTMLImageElement | null>((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+  // crossOrigin : sinon l'image « salit » le canvas et l'encodage vidéo est refusé
+  return new Promise<HTMLImageElement | null>((res) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
 }
 const seek = (v: HTMLVideoElement, t: number) => new Promise<void>((r) => { if (Math.abs(v.currentTime - t) < 0.02) return r(); v.onseeked = () => r(); v.currentTime = Math.max(0, t); });
 
@@ -53,6 +54,7 @@ export async function exportTake(take: Take, o: ExportOptions, onProgress: (p: n
   const off = take.offsets ?? { camera: 0, screen: 0, mic: 0 };
   const lut = o.lut ? new LutProcessor(o.lut, o.lutIntensity) : null;
   const bgCache = new Map<string, HTMLImageElement | null>();
+  const logoImg = take.overlay?.src ? await image(take.overlay.src) : null;
 
   // --- encodeurs ---
   const level = o.fps === 60 ? "2a" : "28";
@@ -218,11 +220,22 @@ export async function exportTake(take: Take, o: ExportOptions, onProgress: (p: n
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     } else { ctx.fillStyle = BACKGROUNDS[set.background]?.css ?? "#000"; ctx.fillRect(0, 0, W, H); }
     const r = set.radius * 0.6 * scale;
+    const fstyle = set.frameStyle ?? (set.shadow ? "ombre" : "plat");
+    const shadowOn = fstyle !== "plat";
+    // relief façon Apple : liseré clair + léger dégradé sur le haut du cadre
+    const sheen = (path: () => void, x: number, y: number, h: number) => {
+      if (fstyle !== "relief") return;
+      ctx.save(); path(); ctx.clip();
+      const g = ctx.createLinearGradient(0, y, 0, y + h * 0.42); g.addColorStop(0, "rgba(255,255,255,0.10)"); g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = g; ctx.fillRect(x - 2, y - 2, W, h + 4);
+      ctx.restore();
+      ctx.save(); path(); ctx.lineWidth = 1.5 * scale; ctx.strokeStyle = "rgba(255,255,255,0.16)"; ctx.stroke(); ctx.restore();
+    };
     // écran
     if (f.screen.visible && f.screen.w > 0.01) {
       const x = f.screen.x * W, y = f.screen.y * H, w = f.screen.w * W, h = f.screen.h * H;
       ctx.save();
-      if (set.shadow) { ctx.shadowColor = "rgba(0,0,0,.4)"; ctx.shadowBlur = 28 * scale; ctx.shadowOffsetY = 10 * scale; roundRect(ctx, x, y, w, h, r); ctx.fillStyle = "#000"; ctx.fill(); ctx.shadowColor = "transparent"; }
+      if (shadowOn) { ctx.shadowColor = fstyle === "relief" ? "rgba(0,0,0,.45)" : "rgba(0,0,0,.4)"; ctx.shadowBlur = (fstyle === "relief" ? 40 : 28) * scale; ctx.shadowOffsetY = (fstyle === "relief" ? 16 : 10) * scale; roundRect(ctx, x, y, w, h, r); ctx.fillStyle = "#000"; ctx.fill(); ctx.shadowColor = "transparent"; }
       roundRect(ctx, x, y, w, h, r); ctx.clip();
       ctx.fillStyle = "#000"; ctx.fillRect(x, y, w, h);
       if (scr && scr.videoWidth) {
@@ -231,18 +244,27 @@ export async function exportTake(take: Take, o: ExportOptions, onProgress: (p: n
         drawFit(ctx, scr, scr.videoWidth, scr.videoHeight, x, y, w, h, "contain");
       }
       ctx.restore();
+      sheen(() => roundRect(ctx, x, y, w, h, r), x, y, h);
     }
     // caméra
     if (f.cam.visible && f.cam.w > 0.01 && cam && cam.videoWidth) {
       const x = f.cam.x * W, y = f.cam.y * H, w = f.cam.w * W, h = f.cam.h * H;
       const shape = () => { if (f.camRound) { ctx.beginPath(); ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); } else roundRect(ctx, x, y, w, h, r); };
       ctx.save();
-      if (set.shadow) { ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 24 * scale; ctx.shadowOffsetY = 10 * scale; shape(); ctx.fillStyle = "#111"; ctx.fill(); ctx.shadowColor = "transparent"; }
+      if (shadowOn) { ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = (fstyle === "relief" ? 36 : 24) * scale; ctx.shadowOffsetY = (fstyle === "relief" ? 14 : 10) * scale; shape(); ctx.fillStyle = "#111"; ctx.fill(); ctx.shadowColor = "transparent"; }
       shape(); ctx.clip();
       const src = lut ? lut.process(cam) : cam;
       drawFit(ctx, src, cam.videoWidth, cam.videoHeight, x, y, w, h, "cover");
       ctx.restore();
+      sheen(shape, x, y, h);
       if (set.border && layout === "bulle") { ctx.save(); shape(); ctx.lineWidth = 3 * scale; ctx.strokeStyle = "#fff"; ctx.stroke(); ctx.restore(); }
+    }
+    // logo
+    if (logoImg && take.overlay) {
+      const lr = overlayRect(take.overlay, W / H, logoImg.naturalWidth / Math.max(1, logoImg.naturalHeight));
+      ctx.save(); ctx.globalAlpha = take.overlay.opacity;
+      ctx.drawImage(logoImg, lr.x * W, lr.y * H, lr.w * W, (lr.w * W * logoImg.naturalHeight) / Math.max(1, logoImg.naturalWidth));
+      ctx.restore();
     }
   }
 }

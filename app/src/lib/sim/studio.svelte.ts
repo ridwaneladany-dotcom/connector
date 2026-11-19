@@ -1,5 +1,5 @@
 // Studio simulé (PRD F4, F4b, F5).
-import { defaultSettings, type Format, type LayoutId, type LayoutSettings } from "$lib/layouts";
+import { defaultSettings, defaultOverlay, type Format, type LayoutId, type LayoutSettings, type Overlay } from "$lib/layouts";
 import { library } from "./library.svelte";
 import { toasts } from "./toast.svelte";
 import { goto } from "$app/navigation";
@@ -43,6 +43,10 @@ class Studio {
   smoothCursor = $state(true);
   excludeSelf = $state(true);
   countdown = $state(true);
+
+  /** Logo incrusté sur toute la vidéo (toutes les scènes), mémorisé. */
+  overlay = $state<Overlay>((() => { try { return { ...defaultOverlay, ...JSON.parse(localStorage.getItem("connector.overlay") || "{}") }; } catch { return { ...defaultOverlay }; } })());
+  saveOverlay() { try { localStorage.setItem("connector.overlay", JSON.stringify(this.overlay)); } catch {} }
 
   // Prompteur (F4b)
   prompter = $state({ enabled: false, text: SAMPLE_SCRIPT, speed: 1, size: 30, mirror: false, running: false, position: 0 });
@@ -129,7 +133,7 @@ class Studio {
         format: this.format, mic: audio.isPhone ? null : audio.processedStream, phoneMic: audio.isPhone, // micro choisi (gain / niveau auto) ou micro de l'iPhone
       });
       if (!ok) this.real = false;
-      else recorder.logScene(0, this.layout, $state.snapshot(this.settings), this.active.name);
+      else { recorder.logScene(0, this.layout, $state.snapshot(this.settings), this.active.name); recorder.setOverlay($state.snapshot(this.overlay)); }
     }
     this.rec = "recording";
     // raccourcis système pendant la prise : Ctrl+K zoom à la souris, Ctrl+1…9 scènes, Ctrl+Maj+R arrêt
@@ -170,6 +174,8 @@ class Studio {
       this.elapsed = 0;
       if (meta) {
         await library.loadReal();
+        const t = library.get(meta.id), src = t?.media?.camera ?? t?.media?.screen;
+        if (t && src) import("$lib/media/thumbs").then(async ({ makeThumb }) => { const u = await makeThumb(t.id, src, Math.min(3, t.duration / 3)); if (u) t.thumb = u; });
         toasts.show("success", "Prise enregistrée", `${meta.title} · pistes séparées prêtes`, { label: "Ouvrir", run: () => goto(`/editeur/${meta.id}`) });
       }
       return;

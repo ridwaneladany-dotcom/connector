@@ -23,7 +23,8 @@
   onMount(() => { liveFeed.start(); });
   const useLive = $derived(allowLive && liveFeed.live);
   $effect(() => { if (canvas && useLive) return liveFeed.attach(canvas); });
-  $effect(() => { if (bg && useLive && fit === "adapt") return liveFeed.attach(bg); });
+  // fond flou : une image 10 fois plus petite suffit (le flou masque les détails) → bien moins de calcul
+  $effect(() => { if (bg && useLive && fit === "adapt") return liveFeed.attach(bg, 0.1); });
 
   const front = $derived(useLive ? liveFeed.facing === "front" : phone.facing === "front");
   const mirror = $derived(!output && front);

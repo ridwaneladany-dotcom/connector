@@ -55,7 +55,7 @@ export interface TakeMeta {
   duration: number;
   format: string;
   tracks: Record<string, { file: string; startedAt?: number; mime?: string; width?: number; height?: number }>;
-  timeline: { scenes: { t: number; layout: string; settings: unknown; name: string }[]; zooms: { start: number; end: number; x: number; y: number; factor: number }[] };
+  timeline: { scenes: { t: number; layout: string; settings: unknown; name: string }[]; zooms: { start: number; end: number; x: number; y: number; factor: number }[]; overlay?: unknown };
   status: "brut";
 }
 
@@ -177,6 +177,7 @@ class StudioRecorder {
   /** Journal de la prise (appelé par le Studio). */
   logScene(t: number, layout: string, settings: unknown, name: string) { this.#meta?.timeline.scenes.push({ t, layout, settings, name }); }
   logZoom(z: { start: number; end: number; x: number; y: number; factor: number }) { this.#meta?.timeline.zooms.push(z); }
+  setOverlay(o: unknown) { if (this.#meta) this.#meta.timeline.overlay = o; }
 
   async stop(duration: number) {
     if (this.phase !== "recording" || !this.#meta) return null;

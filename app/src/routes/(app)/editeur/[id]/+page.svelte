@@ -163,7 +163,7 @@
             <Composition {format} layout={segment?.layout ?? "bulle"} settings={segment?.settings ?? defaultSettings} zoom={zoom ? { active: true, x: zoom.x, y: zoom.y, factor: zoom.factor } : null}
               cameraSrc={take.media?.camera ?? null} screenSrc={take.media?.screen ?? null} time={t} {playing}
               offsets={{ camera: take.offsets?.camera ?? 0, screen: take.offsets?.screen ?? 0 }} cameraAudio={take.cameraAudio ?? false}
-              lut={luts.get(luts.studio.id)} lutIntensity={luts.studio.intensity} />
+              lut={luts.get(luts.studio.id)} lutIntensity={luts.studio.intensity} overlay={take.overlay ?? null} />
             {#if take.media?.mic}<div hidden><SyncedVideo src={take.media.mic} time={t} {playing} offset={take.offsets?.mic ?? 0} muted={false} /></div>{/if}
           </div>
         </div>

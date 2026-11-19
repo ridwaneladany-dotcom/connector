@@ -1,5 +1,5 @@
 // Bibliothèque de prises simulée (PRD F6).
-import type { Format, LayoutId, LayoutSettings } from "$lib/layouts";
+import type { Format, LayoutId, LayoutSettings, Overlay } from "$lib/layouts";
 
 export interface Segment { id: number; start: number; end: number; layout: LayoutId; settings?: LayoutSettings; name?: string }
 export interface Zoom { id: number; start: number; end: number; x: number; y: number; factor: number }
@@ -22,6 +22,8 @@ export interface Take {
   media?: { camera?: string; screen?: string; mic?: string };
   offsets?: { camera: number; screen: number; mic: number };
   cameraAudio?: boolean;
+  thumb?: string;
+  overlay?: Overlay;
 }
 
 const API = "http://localhost:8080/api";
@@ -45,7 +47,9 @@ function fromMeta(m: any): Take {
   return {
     id: m.id, title: m.title ?? m.id, date: new Date(m.startedAt ?? Date.now()), duration, size: files.reduce((a, f) => a + f.size, 0),
     format: (m.format ?? "16:9") as Format, status: m.status ?? "brut", trimStart: 0, trimEnd: duration, segments, zooms,
-    tracks: files.map((f) => ({ name: names[f.name.split(".")[0]] ?? f.name, file: f.name, size: f.size })), exports: [], real: true,
+    tracks: files.filter((f) => f.name !== "thumb.jpg" && !f.name.startsWith("export-")).map((f) => ({ name: names[f.name.split(".")[0]] ?? f.name, file: f.name, size: f.size })),
+    exports: files.filter((f) => f.name.startsWith("export-")).map((f) => ({ format: (f.name.includes("9x16") ? "9:16" : f.name.includes("1x1") ? "1:1" : "16:9") as Format, file: f.name })),
+    real: true, thumb: has("thumb.jpg") ? fileUrl(m.id, "thumb.jpg") : undefined, overlay: m.timeline?.overlay ?? undefined,
     media: Object.fromEntries((["camera", "ecran", "micro"] as const).map((k) => { const f = fileOf(k); return [k === "ecran" ? "screen" : k === "micro" ? "mic" : "camera", f && has(f) ? fileUrl(m.id, f) : undefined]; })),
     offsets: { camera: off("camera"), screen: off("ecran"), mic: off("micro") },
     cameraAudio: false,

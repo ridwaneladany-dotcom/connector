@@ -470,7 +470,7 @@ async fn api_file(State(hub): State<Arc<Hub>>, Query(q): Query<TakeQuery>, heade
     let path = hub.rec_dir().join(&take).join(&file);
     let Ok(mut f) = tokio::fs::File::open(&path).await else { return err(StatusCode::NOT_FOUND, "introuvable") };
     let size = f.metadata().await.map(|m| m.len()).unwrap_or(0);
-    let mime = if file.ends_with(".mp4") { "video/mp4" } else if file.ends_with(".webm") { "video/webm" } else { "application/octet-stream" };
+    let mime = if file.ends_with(".mp4") { "video/mp4" } else if file.ends_with(".webm") { "video/webm" } else if file.ends_with(".jpg") { "image/jpeg" } else if file.ends_with(".png") { "image/png" } else { "application/octet-stream" };
     let range = headers.get(header::RANGE).and_then(|r| r.to_str().ok()).and_then(|r| r.strip_prefix("bytes=")).map(|r| {
         let mut it = r.splitn(2, '-');
         let s = it.next().and_then(|x| x.parse::<u64>().ok()).unwrap_or(0);

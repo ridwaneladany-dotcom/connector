@@ -21,12 +21,22 @@ export interface LayoutSettings {
   swap: boolean; // inverse gauche / droite (moi à gauche ou à droite)
   camPos: { x: number; y: number } | null; // position libre du centre de la bulle (0..1), null = coin
   bgImage: string | null; // image de fond importée (URL locale)
+  frameStyle?: FrameStyle; // plat / ombre / relief (dégradé léger + ombre douce + liseré, façon Apple)
+}
+
+export type FrameStyle = "plat" | "ombre" | "relief";
+export interface Overlay { src: string | null; corner: Corner; size: number; opacity: number; margin: number }
+export const defaultOverlay: Overlay = { src: null, corner: "tr", size: 0.1, opacity: 0.92, margin: 0.035 };
+/** Position du logo (coordonnées normalisées), largeur = size × largeur du cadre ; hauteur selon l'image. */
+export function overlayRect(o: Overlay, ratio: number, imgRatio: number): Rect {
+  const w = o.size, h = (o.size / imgRatio) * ratio, mx = o.margin / ratio, my = o.margin;
+  return { x: o.corner.endsWith("l") ? mx : 1 - mx - w, y: o.corner.startsWith("t") ? my : 1 - my - h, w, h, visible: !!o.src };
 }
 export interface Frame { screen: Rect; cam: Rect; camRound: boolean }
 
 export const defaultSettings: LayoutSettings = {
   bubbleSize: 0.26, corner: "br", shape: "cercle", margin: 0.035, shadow: true, border: true, background: "noir", radius: 12,
-  swap: false, camPos: null, bgImage: null,
+  swap: false, camPos: null, bgImage: null, frameStyle: "relief",
 };
 
 export const FORMATS: { id: Format; label: string; ratio: number; out: string }[] = [
