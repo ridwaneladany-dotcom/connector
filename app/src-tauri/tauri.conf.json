@@ -82,6 +82,19 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "resources": {
+      "../../vcam/build/bin/ConnectorVCam.dll": "ConnectorVCam.dll"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "installerHooks": "./windows/hooks.nsh",
+        "languages": [
+          "French"
+        ],
+        "displayLanguageSelector": false
+      }
+    }
   }
 }

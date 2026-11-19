@@ -241,3 +241,52 @@ pub fn start_feed(cam: Arc<Webcam>) {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openh264::encoder::Encoder;
+    use openh264::formats::{RgbSliceU8, YUVBuffer};
+
+    /// Chaîne complète de la webcam : image → H.264 → décodage → 1920×1080 NV12.
+    fn roundtrip(w: usize, h: usize, digital: f32) -> Vec<u8> {
+        // image de test : moitié gauche blanche, moitié droite noire
+        let mut rgb = vec![0u8; w * h * 3];
+        for y in 0..h { for x in 0..w / 2 { let i = (y * w + x) * 3; rgb[i] = 255; rgb[i + 1] = 255; rgb[i + 2] = 255; } }
+        let yuv = YUVBuffer::from_rgb_source(RgbSliceU8::new(&rgb, (w, h)));
+        let mut enc = Encoder::new().unwrap();
+        let bits = enc.encode(&yuv).unwrap().to_vec();
+        let mut dec = openh264::decoder::Decoder::new().unwrap();
+        let out_yuv = dec.decode(&bits).unwrap().expect("image décodée");
+        let mut scaler = Scaler { resizer: Resizer::new(), y: vec![], u: vec![], v: vec![] };
+        let mut out = vec![0u8; OUT_W * OUT_H * 3 / 2];
+        scaler.to_nv12(&out_yuv, digital, &mut out).expect("conversion");
+        out
+    }
+
+    #[test]
+    fn paysage_remplit_l_image() {
+        let out = roundtrip(1280, 720, 1.0);
+        let y = |x: usize, yy: usize| out[yy * OUT_W + x];
+        assert!(y(200, 540) > 200, "gauche blanche : {}", y(200, 540));
+        assert!(y(1700, 540) < 40, "droite noire : {}", y(1700, 540));
+    }
+
+    #[test]
+    fn portrait_entier_avec_bandes() {
+        let out = roundtrip(720, 1280, 1.0);
+        let y = |x: usize, yy: usize| out[yy * OUT_W + x];
+        // image 9:16 centrée : bandes noires sur les côtés, contenu au milieu
+        assert!(y(50, 540) <= 20, "bande gauche : {}", y(50, 540));
+        assert!(y(1870, 540) <= 20, "bande droite : {}", y(1870, 540));
+        assert!(y(800, 540) > 200, "contenu blanc au centre-gauche : {}", y(800, 540));
+    }
+
+    #[test]
+    fn recadrage_numerique() {
+        // zoom ×2 : on ne garde que le centre ; la frontière blanc/noir reste au milieu
+        let out = roundtrip(1280, 720, 2.0);
+        let y = |x: usize, yy: usize| out[yy * OUT_W + x];
+        assert!(y(700, 540) > 200 && y(1220, 540) < 40);
+    }
+}

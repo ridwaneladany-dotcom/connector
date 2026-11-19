@@ -514,3 +514,44 @@ async fn api_log(State(hub): State<Arc<Hub>>, body: String) -> Response {
     }
     StatusCode::NO_CONTENT.into_response()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates_civiles() {
+        assert_eq!(civil(0), (1970, 1, 1));
+        assert_eq!(civil(19_723), (2024, 1, 1));
+        assert_eq!(civil(20_773), (2026, 11, 16));
+    }
+
+    #[test]
+    fn noms_de_fichiers_proteges() {
+        assert!(safe("prise-2026-11-19T01-38-38"));
+        assert!(safe("camera.mp4"));
+        assert!(!safe("../secret"));
+        assert!(!safe("a/b"));
+        assert!(!safe(".cache"));
+        assert!(!safe(""));
+    }
+
+    #[test]
+    fn profil_ios_contient_le_certificat() {
+        let pem = "-----BEGIN CERTIFICATE-----\nQUJD\nREVG\n-----END CERTIFICATE-----\n";
+        let x = mobileconfig(pem);
+        assert!(x.contains("<data>QUJDREVG</data>"));
+        assert!(x.contains("com.apple.security.root"));
+    }
+
+    #[test]
+    fn certificats_generes_et_resignes() {
+        let dir = std::env::temp_dir().join(format!("connector-test-{}", now_ms()));
+        let (cert, key, ca) = ensure_certs(&dir).expect("certificats");
+        assert!(cert.contains("BEGIN CERTIFICATE") && key.contains("PRIVATE KEY") && ca.contains("BEGIN CERTIFICATE"));
+        // second démarrage : même autorité, nouveau certificat serveur
+        let (_, _, ca2) = ensure_certs(&dir).expect("certificats 2");
+        assert_eq!(ca, ca2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
