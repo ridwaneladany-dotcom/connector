@@ -35,6 +35,7 @@ export class H264Mp4Writer {
   #described = false;
   frames = 0;
   startedAt = 0; // horloge du PC (ms) de la première image = synchro avec l'écran
+  lastAt = 0;    // heure de la dernière image (ms) : sert à mesurer les images/s réelles
   width: number;
   height: number;
 
@@ -72,6 +73,7 @@ export class H264Mp4Writer {
 
     const now = cap > 0 ? cap : Date.now();
     if (!this.frames) { this.#t0 = now; this.startedAt = now; }
+    this.lastAt = now;
     let ts = Math.round((now - this.#t0) * 1000); // µs
     if (ts <= this.#last) ts = this.#last + 1000; // horodatage strictement croissant
     this.#last = ts;

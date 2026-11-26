@@ -1,6 +1,6 @@
 {
-  "version": "0.2.0",
-  "file": "Connector_0.2.0_setup.exe",
-  "notes": "Montage beaucoup plus rapide, logo déplaçable, mises à jour en un clic",
-  "date": "2026-11-19T16:53:02.803Z"
+  "version": "0.2.1",
+  "file": "Connector_0.2.1_setup.exe",
+  "notes": "Prise sauvegardée en continu (rien perdu si plantage), caméra iPhone sans images perdues, alerte mémoire, relance propre",
+  "date": "2026-11-26T21:52:17.514Z"
 }

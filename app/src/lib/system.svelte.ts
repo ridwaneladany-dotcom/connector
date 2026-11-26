@@ -46,3 +46,17 @@ export async function prompterWindow(show: boolean, state?: unknown) {
   if (show) { await w.show(); await setCaptureExclusion(true); } else await w.hide();
   return true;
 }
+
+/** Mémoire du PC (Windows). `commitFreeMb` : mémoire encore allouable (RAM + fichier d'échange). */
+export interface MemoryStatus { load: number; physFreeMb: number; commitFreeMb: number; commitTotalMb: number }
+export async function memoryStatus(): Promise<MemoryStatus | null> {
+  if (!isTauri) return null;
+  try { return await (await core()).invoke<MemoryStatus>("memory_status"); } catch { return null; }
+}
+
+/** Signal de vie de l'interface : si elle plante, relancer Connector la recharge (voir lib.rs). */
+export function startHeartbeat() {
+  if (!isTauri) return;
+  const beat = async () => { try { await (await core()).invoke("heartbeat"); } catch {} };
+  beat(); setInterval(beat, 2000);
+}

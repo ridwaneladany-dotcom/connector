@@ -173,7 +173,7 @@ setInterval(() => {
 }, 1000);
 
 async function pickConfig(width, height) {
-  const base = { width, height, bitrate: bitrateFor(width, height), bitrateMode: "variable", framerate: 30, latencyMode: qmode === "max" ? "quality" : "realtime", hardwareAcceleration: "prefer-hardware", avc: { format: "annexb" } };
+  const base = { width, height, bitrate: bitrateFor(width, height), bitrateMode: "variable", framerate: 30, latencyMode: qmode === "max" || boost > 1 ? "quality" : "realtime", hardwareAcceleration: "prefer-hardware", avc: { format: "annexb" } };
   for (const codec of ["avc1.640028", "avc1.4D0028", "avc1.42E028"]) {
     const cfg = { ...base, codec };
     const sup = await VideoEncoder.isConfigSupported(cfg).catch(() => ({ supported: false }));
@@ -250,10 +250,15 @@ function encodeFrame(raw, capturePerfMs) {
     if (!reconfiguring) configureFor(w, h);
     return;
   }
-  // file d'attente réseau bornée à ~120 ms : au-delà, on jette l'image plutôt que d'accumuler du retard
-  const maxBacklog = Math.max(120_000, (encConfig.bitrate / 8) * 1.8 * 0.12);
-  const tooBusy = encoder.encodeQueueSize > 2 || (ws?.bufferedAmount ?? 0) > maxBacklog;
-  if (tooBusy || ws?.readyState !== 1) { dropped++; dropsThisSecond++; forceKey = true; frame.close(); return; }
+  // file d'attente réseau bornée : ~120 ms en aperçu (latence minimale) ; pendant une prise, ~1 s, car une
+  // image perdue = une saccade dans la vidéo enregistrée (revue 0.2.1 : 17 % d'images perdues avant).
+  // En prise, l'encodeur passe aussi en mode « quality » : en « realtime » il saute lui-même des images.
+  const recording = boost > 1;
+  const maxBacklog = Math.max(recording ? 600_000 : 120_000, (encConfig.bitrate / 8) * 1.8 * (recording ? 1 : 0.12));
+  const tooBusy = encoder.encodeQueueSize > (recording ? 5 : 2) || (ws?.bufferedAmount ?? 0) > maxBacklog;
+  // image jetée AVANT l'encodeur : le flux reste décodable, inutile de forcer une image clé
+  // (l'ancienne image clé forcée gonflait le débit et provoquait d'autres pertes en cascade)
+  if (tooBusy || ws?.readyState !== 1) { dropped++; dropsThisSecond++; if (ws?.readyState !== 1) forceKey = true; frame.close(); return; }
   captureTimes.set(frame.timestamp, serverTime(capturePerfMs));
   // pendant une prise : une image clé par seconde (montage plus fluide), sinon toutes les 2 s
   const key = forceKey || frameCount % (boost > 1 ? 30 : 60) === 0;

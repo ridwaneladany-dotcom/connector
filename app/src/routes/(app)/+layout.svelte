@@ -5,7 +5,25 @@
   import UpdateBanner from "$lib/shell/UpdateBanner.svelte";
   import { updates } from "$lib/update.svelte";
   import { onMount } from "svelte";
-  onMount(() => updates.watch());
+  import { startHeartbeat } from "$lib/system.svelte";
+  import { recordingsApi } from "$lib/live/recorder.svelte";
+  import { toasts } from "$lib/sim/toast.svelte";
+  import { goto } from "$app/navigation";
+  onMount(() => {
+    updates.watch();
+    startHeartbeat();
+    // prise interrompue par un plantage : le serveur l'a récupérée, on le dit une fois
+    fetch(`${recordingsApi}/takes`).then((r) => r.json()).then((d) => {
+      const seen: string[] = JSON.parse(localStorage.getItem("recovered-seen") ?? "[]");
+      const fresh = (d.takes ?? []).filter((t: any) => t.recovered && !seen.includes(t.id) && Date.now() - (t.startedAt ?? 0) < 3 * 86400e3);
+      if (!fresh.length) return;
+      localStorage.setItem("recovered-seen", JSON.stringify([...seen, ...fresh.map((t: any) => t.id)]));
+      const min = Math.round((fresh[0].duration ?? 0) / 60);
+      toasts.show("success", fresh.length > 1 ? `${fresh.length} prises récupérées` : "Prise récupérée",
+        `L'enregistrement interrompu${min ? ` (${min} min)` : ""} a été sauvegardé. Il est dans tes enregistrements.`,
+        { label: "Voir", run: () => goto("/enregistrements") }, 12000);
+    }).catch(() => {});
+  });
   let { children } = $props();
 
   const titles: Record<string, string> = {

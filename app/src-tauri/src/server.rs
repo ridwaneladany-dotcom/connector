@@ -445,17 +445,55 @@ async fn api_takes(State(hub): State<Arc<Hub>>) -> Response {
         while let Ok(Some(e)) = rd.next_entry().await {
             let name = e.file_name().to_string_lossy().to_string();
             if name.starts_with('_') || !e.path().is_dir() { continue; }
-            let Ok(s) = tokio::fs::read_to_string(e.path().join("take.json")).await else { continue };
-            let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&s) else { continue };
             let mut files = vec![];
+            let (mut newest, mut oldest) = (0u128, u128::MAX); // dates des fichiers média (ms)
             if let Ok(mut fd) = tokio::fs::read_dir(e.path()).await {
                 while let Ok(Some(f)) = fd.next_entry().await {
                     let n = f.file_name().to_string_lossy().to_string();
                     if n == "take.json" { continue; }
-                    let size = f.metadata().await.map(|m| m.len()).unwrap_or(0);
-                    files.push(serde_json::json!({ "name": n, "size": size }));
+                    let Ok(m) = f.metadata().await else { continue };
+                    let ms = |t: std::io::Result<std::time::SystemTime>| t.ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis());
+                    if !n.starts_with("export-") && n != "thumb.jpg" {
+                        if let Some(t) = ms(m.modified()) { newest = newest.max(t); }
+                        if let Some(t) = ms(m.created()) { oldest = oldest.min(t); }
+                    }
+                    files.push(serde_json::json!({ "name": n, "size": m.len() }));
                 }
             }
+            let stale = newest > 0 && now_ms().saturating_sub(newest) > 30_000; // plus rien n'arrive depuis 30 s
+            let meta = tokio::fs::read_to_string(e.path().join("take.json")).await.ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+            let mut v = match meta {
+                // prise interrompue (plantage, coupure) : take.json écrit au début et mis à jour toutes les 5 s
+                Some(mut v) if v["status"] == "en-cours" && stale => {
+                    v["status"] = "brut".into();
+                    v["recovered"] = true.into();
+                    if let Some(t) = v["title"].as_str() { v["title"] = format!("{t} (récupérée)").into(); }
+                    let _ = tokio::fs::write(e.path().join("take.json"), serde_json::to_string_pretty(&v).unwrap_or_default()).await;
+                    hub.log(&format!("prise récupérée après interruption : {name}"));
+                    v
+                }
+                Some(v) => v,
+                // ancienne version sans take.json au début : on reconstruit le minimum pour ne rien perdre
+                None if stale && !files.is_empty() => {
+                    let start = if oldest == u128::MAX { newest } else { oldest };
+                    let mut tracks = serde_json::Map::new();
+                    for f in &files {
+                        let n = f["name"].as_str().unwrap_or_default();
+                        for k in ["camera", "ecran", "micro"] {
+                            if n.starts_with(&format!("{k}.")) { tracks.insert(k.into(), serde_json::json!({ "file": n, "startedAt": start as f64 })); }
+                        }
+                    }
+                    let v = serde_json::json!({
+                        "id": name, "title": format!("Prise récupérée ({name})"), "startedAt": start as f64,
+                        "duration": (newest.saturating_sub(start) as f64 / 1000.0).max(1.0), "format": "16:9",
+                        "tracks": tracks, "timeline": { "scenes": [], "zooms": [] }, "status": "brut", "recovered": true,
+                    });
+                    let _ = tokio::fs::write(e.path().join("take.json"), serde_json::to_string_pretty(&v).unwrap_or_default()).await;
+                    hub.log(&format!("prise sans take.json reconstruite : {name}"));
+                    v
+                }
+                None => continue,
+            };
             v["files"] = files.into();
             takes.push(v);
         }
@@ -518,6 +556,56 @@ async fn api_log(State(hub): State<Arc<Hub>>, body: String) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Une prise coupée par un plantage ne doit jamais disparaître de la liste.
+    #[tokio::test]
+    async fn prises_interrompues_recuperees() {
+        let dir = std::env::temp_dir().join(format!("connector-takes-{}", now_ms()));
+        let old = SystemTime::now() - std::time::Duration::from_secs(120);
+        let media = |take: &str, file: &str, aged: bool| {
+            let p = dir.join(take);
+            std::fs::create_dir_all(&p).unwrap();
+            let f = std::fs::File::create(p.join(file)).unwrap();
+            std::io::Write::write_all(&mut &f, &[0u8; 64]).unwrap();
+            if aged { f.set_modified(old).unwrap(); }
+        };
+        // A : ancienne version, plantage avant take.json → reconstruite
+        media("prise-a", "camera.mp4", true);
+        media("prise-a", "micro.webm", true);
+        // B : take.json « en-cours », plus rien n'arrive depuis 2 min → récupérée
+        media("prise-b", "camera.mp4", true);
+        std::fs::write(dir.join("prise-b/take.json"), r#"{"id":"prise-b","title":"Prise B","startedAt":1,"duration":600,"status":"en-cours","tracks":{}}"#).unwrap();
+        // C : enregistrement en cours (fichiers récents) → laissée telle quelle
+        media("prise-c", "camera.mp4", false);
+        std::fs::write(dir.join("prise-c/take.json"), r#"{"id":"prise-c","startedAt":2,"status":"en-cours","tracks":{}}"#).unwrap();
+
+        let (viewers, _) = broadcast::channel::<Out>(4);
+        let hub = Arc::new(Hub {
+            phone: Mutex::new(None), phone_gen: Mutex::new(0), viewers, last_config: Mutex::new(None),
+            recordings: Mutex::new(dir.clone()), log_file: dir.join("test.log"), expected: Mutex::new(HashMap::new()), ca_pem: String::new(),
+        });
+        let res = api_takes(State(hub)).await;
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        let get = |id: &str| v["takes"].as_array().unwrap().iter().find(|t| t["id"] == id).cloned().unwrap_or_else(|| panic!("{id} absente"));
+
+        let a = get("prise-a");
+        assert_eq!(a["recovered"], true);
+        assert_eq!(a["tracks"]["camera"]["file"], "camera.mp4");
+        assert_eq!(a["tracks"]["micro"]["file"], "micro.webm");
+        assert!(dir.join("prise-a/take.json").exists(), "take.json reconstruit sur le disque");
+
+        let b = get("prise-b");
+        assert_eq!(b["status"], "brut");
+        assert_eq!(b["recovered"], true);
+        assert_eq!(b["title"], "Prise B (récupérée)");
+        assert!(std::fs::read_to_string(dir.join("prise-b/take.json")).unwrap().contains("\"brut\""));
+
+        let c = get("prise-c");
+        assert_eq!(c["status"], "en-cours");
+        assert!(c.get("recovered").is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn dates_civiles() {

@@ -87,6 +87,38 @@ fn disk_free(path: String) -> u64 {
     avail
 }
 
+/// Mémoire du PC. Quand `commitFreeMb` tombe à zéro, Windows refuse toute allocation et la fenêtre
+/// de Connector plante (c'est ce qui a coupé une prise de 13 min le 26/11/2026).
+#[tauri::command]
+fn memory_status() -> serde_json::Value {
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut m = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    unsafe { let _ = GlobalMemoryStatusEx(&mut m); }
+    let mb = |b: u64| b / (1024 * 1024);
+    serde_json::json!({
+        "load": m.dwMemoryLoad, "physFreeMb": mb(m.ullAvailPhys),
+        "commitFreeMb": mb(m.ullAvailPageFile), "commitTotalMb": mb(m.ullTotalPageFile),
+    })
+}
+
+/// Dernier signal de vie de l'interface principale (ms). Sert à savoir si elle a planté.
+static HEARTBEAT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+fn now_ms() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0) }
+#[tauri::command]
+fn heartbeat() { HEARTBEAT.store(now_ms(), std::sync::atomic::Ordering::Relaxed); }
+
+/// Connector relancé alors qu'il tourne déjà (souvent masqué dans la barre des tâches) : on réaffiche
+/// la fenêtre. Si l'interface ne répond plus (plantage de WebView2), on la recharge.
+fn on_second_instance(app: &AppHandle) {
+    let Some(main) = app.get_webview_window("main") else { return };
+    let last = HEARTBEAT.load(std::sync::atomic::Ordering::Relaxed);
+    if last > 0 && now_ms().saturating_sub(last) > 6000 {
+        if let Some(h) = server::HUB.get() { h.log("interface sans réponse : rechargement"); }
+        let _ = main.reload();
+    }
+    open_main(app.clone(), None);
+}
+
 /// Change le dossier des prises (mémorisé dans config.json).
 #[tauri::command]
 fn set_recordings_dir(app: AppHandle, state: tauri::State<Arc<Mutex<server::ServerInfo>>>, path: String) -> Result<(), String> {
@@ -138,11 +170,13 @@ fn position_panel(panel: &WebviewWindow, click: PhysicalPosition<f64>) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // toujours en premier : une 2e instance se ferme aussitôt et réveille la première
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| on_second_instance(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
-        .invoke_handler(tauri::generate_handler![open_main, quit_app, cursor_rel, server_info, webcam_status, webcam_enable, set_capture_exclusion, disk_free, set_recordings_dir, update::check_update, update::install_update])
+        .invoke_handler(tauri::generate_handler![open_main, quit_app, cursor_rel, server_info, webcam_status, webcam_enable, set_capture_exclusion, disk_free, memory_status, heartbeat, set_recordings_dir, update::check_update, update::install_update])
         .setup(|app| {
             // Serveur local : iPhone (HTTPS), interface (HTTP localhost), installation du certificat
             // dossier des prises : Vidéos\Connector (en développement : variable CONNECTOR_RECORDINGS)

@@ -11,30 +11,54 @@ import { liveFeed } from "./feed.svelte";
 import { H264Mp4Writer } from "./h264mux";
 import { ScreenTrackWriter, MicTrackWriter, webcodecsRecording } from "./encode";
 import { log } from "$lib/log.svelte";
+import { memoryStatus } from "$lib/system.svelte";
+import { toasts } from "$lib/sim/toast.svelte";
 
 const API = "http://localhost:8080/api";
 
-/** Envoi séquentiel des morceaux d'un fichier. */
+/** Envoi séquentiel des morceaux d'un fichier.
+ *  Les octets sont envoyés tels quels (pas de Blob : les Blob s'accumulaient en mémoire jusqu'au passage
+ *  du ramasse-miettes) et les petits morceaux en attente sont regroupés en un seul envoi. */
+const MAX_BATCH = 4 * 1024 * 1024;
 class Uploader {
-  queue: Blob[] = [];
+  queue: (Uint8Array | Blob)[] = [];
+  queued = 0;   // octets en attente d'envoi (mémoire occupée)
   seq = 0;
   sent = 0;
   busy = false;
   idle: Promise<void> = Promise.resolve();
   #resolve: (() => void) | null = null;
   constructor(public take: string, public file: string) {}
-  push(b: Blob) { this.queue.push(b); this.#pump(); }
+  push(b: Uint8Array | Blob) { this.queue.push(b); this.queued += b instanceof Blob ? b.size : b.byteLength; this.#pump(); }
+  /** Prochain envoi : un Blob seul, ou plusieurs morceaux d'octets fusionnés (≤ 4 Mo). */
+  #next(): { body: Uint8Array | Blob; count: number } {
+    const first = this.queue[0];
+    if (first instanceof Blob) return { body: first, count: 1 };
+    let n = 0, size = 0;
+    while (n < this.queue.length && !(this.queue[n] instanceof Blob) && (n === 0 || size + (this.queue[n] as Uint8Array).byteLength <= MAX_BATCH)) { size += (this.queue[n] as Uint8Array).byteLength; n++; }
+    if (n === 1) return { body: first, count: 1 };
+    const out = new Uint8Array(size);
+    let o = 0;
+    for (let i = 0; i < n; i++) { const c = this.queue[i] as Uint8Array; out.set(c, o); o += c.byteLength; }
+    this.queue.splice(0, n, out); // fusion gardée même si l'envoi échoue (ordre et numérotation inchangés)
+    return { body: out, count: 1 };
+  }
   async #pump() {
     if (this.busy) return;
     this.busy = true;
     this.idle = new Promise((r) => (this.#resolve = r));
+    let fails = 0;
     while (this.queue.length) {
-      const b = this.queue[0];
+      const { body } = this.#next();
+      const size = body instanceof Blob ? body.size : body.byteLength;
       try {
-        const r = await fetch(`${API}/upload?take=${this.take}&file=${this.file}&seq=${this.seq}`, { method: "POST", body: b });
+        const r = await fetch(`${API}/upload?take=${this.take}&file=${this.file}&seq=${this.seq}`, { method: "POST", body: body as BodyInit });
         if (!r.ok) throw new Error(String(r.status));
-        this.queue.shift(); this.seq++; this.sent += b.size;
-      } catch { await new Promise((r) => setTimeout(r, 800)); }
+        this.queue.shift(); this.seq++; this.sent += size; this.queued -= size; fails = 0;
+      } catch (e) {
+        if (++fails === 5) log("error", `Envoi de ${this.file} bloqué (${(e as Error).message}) : ${Math.round(this.queued / 1e6)} Mo en attente`);
+        await new Promise((r) => setTimeout(r, 800));
+      }
     }
     this.busy = false;
     this.#resolve?.();
@@ -57,7 +81,7 @@ export interface TakeMeta {
   format: string;
   tracks: Record<string, { file: string; startedAt?: number; mime?: string; width?: number; height?: number }>;
   timeline: { scenes: { t: number; layout: string; settings: unknown; name: string }[]; zooms: { start: number; end: number; x: number; y: number; factor: number }[]; overlay?: unknown };
-  status: "brut";
+  status: "brut" | "en-cours";
 }
 
 class StudioRecorder {
@@ -77,6 +101,10 @@ class StudioRecorder {
   #cam: H264Mp4Writer | null = null;
   #writers: { key: string; file: string; w: ScreenTrackWriter | MicTrackWriter; mime: string; width?: number; height?: number }[] = [];
   #offPacket: (() => void) | null = null;
+  #saveTimer: ReturnType<typeof setInterval> | null = null;
+  #saving: Promise<unknown> = Promise.resolve();
+  #memWarned = 0;
+  #ticks = 0;
   camFrames = $state(0);
 
   constructor() {
@@ -115,6 +143,11 @@ class StudioRecorder {
     this.#meta = { id: this.#take, title: opts.title, startedAt: now, duration: 0, format: opts.format, tracks: {}, timeline: { scenes: [], zooms: [] }, status: "brut" };
     this.#recs = []; this.#ups = []; this.#writers = [];
     this.phoneSent = 0; this.phonePending = 0;
+    // take.json écrit dès le début (statut « en-cours ») : même si l'app plante, la prise reste visible
+    // et récupérable (le serveur la marque « récupérée » quand plus rien n'arrive).
+    this.#meta.status = "en-cours";
+    this.#memWarned = 0; this.#ticks = 0;
+    this.#save();
 
     // 1. iPhone : le flux reçu est écrit tel quel en MP4 (le téléphone augmente son débit pendant la prise)
     if (liveFeed.live) {
@@ -123,7 +156,7 @@ class StudioRecorder {
       const w = new H264Mp4Writer(liveFeed.width, liveFeed.height, (data, pos) => {
         if (pos !== expect) console.warn("mp4 : écriture non séquentielle", pos, expect);
         expect = pos + data.length;
-        up.push(new Blob([data.slice()]));
+        up.push(data.slice());
       });
       this.#cam = w; this.camFrames = 0;
       this.#offPacket = liveFeed.onPacket((p) => {
@@ -159,7 +192,50 @@ class StudioRecorder {
     }
     else log("warn", "Aucun micro actif : la prise sera sans son");
     this.phase = "recording";
+    this.#saveTimer = setInterval(() => this.#tick(), 5000);
+    this.#checkMemory(true);
     return true;
+  }
+
+  /** Copie des métadonnées avec les pistes connues à cet instant. */
+  #snapshot(): TakeMeta | null {
+    const m = this.#meta;
+    if (!m) return null;
+    const tracks = { ...m.tracks };
+    const c = this.#cam;
+    if (c?.frames && c.startedAt) tracks.camera = { file: "camera.mp4", startedAt: c.startedAt, mime: "video/mp4", width: c.width, height: c.height };
+    for (const x of this.#writers) if (x.w.startedAt) tracks[x.key] = { file: x.file, startedAt: x.w.startedAt, mime: x.mime, width: x.width, height: x.height };
+    return { ...m, tracks, duration: m.status === "en-cours" ? (Date.now() - m.startedAt) / 1000 : m.duration };
+  }
+  /** Écrit take.json (les écritures restent dans l'ordre). */
+  #save() {
+    const snap = this.#snapshot();
+    if (!snap) return this.#saving;
+    const body = JSON.stringify(snap);
+    this.#saving = this.#saving.then(() => fetch(`${API}/take?take=${snap.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body })).catch(() => {});
+    return this.#saving;
+  }
+  #tick() {
+    this.#save();
+    this.#checkMemory(false);
+  }
+  /** Mémoire du PC presque pleine = risque de plantage de l'interface : on prévient avant. */
+  async #checkMemory(first: boolean) {
+    const m = await memoryStatus();
+    const queued = this.#ups.reduce((a, u) => a + u.queued, 0);
+    const heap = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0;
+    if (first || ++this.#ticks % 12 === 0) // une ligne par minute dans le journal (diagnostic)
+      log("info", `Mémoire : PC ${m ? `${m.load} % utilisée, ${m.commitFreeMb} Mo encore disponibles` : "?"} · Connector ${Math.round(heap / 1e6)} Mo · envoi en attente ${Math.round(queued / 1e6)} Mo`);
+    if (m && m.commitFreeMb < 2500 && Date.now() - this.#memWarned > 60_000) {
+      this.#memWarned = Date.now();
+      log("warn", `Mémoire du PC presque pleine : ${m.commitFreeMb} Mo disponibles`);
+      toasts.show("warning", "Mémoire du PC presque pleine", `Plus que ${(m.commitFreeMb / 1024).toFixed(1)} Go disponibles. Ferme des onglets ou des applications pour éviter un plantage. La prise est enregistrée au fil de l'eau.`, undefined, 15000);
+    }
+    if (queued > 300e6 && Date.now() - this.#memWarned > 60_000) {
+      this.#memWarned = Date.now();
+      log("error", `Envoi des fichiers en retard : ${Math.round(queued / 1e6)} Mo en attente`);
+      toasts.show("warning", "Enregistrement des fichiers en retard", "Le disque n'arrive pas à suivre. Vérifie l'espace libre du disque.", undefined, 15000);
+    }
   }
 
   /** Écran en H.264 MP4 (WebCodecs). Retourne false si indisponible (repli MediaRecorder). */
@@ -167,7 +243,7 @@ class StudioRecorder {
     if (!webcodecsRecording()) return false;
     const up = new Uploader(this.#take, "ecran.mp4");
     try {
-      const w = await ScreenTrackWriter.create(track, (d, _pos) => up.push(new Blob([d.slice()])));
+      const w = await ScreenTrackWriter.create(track, (d, _pos) => up.push(d.slice()));
       if (!w) return false;
       this.#writers.push({ key: "ecran", file: "ecran.mp4", w, mime: `video/mp4;codecs=${w.codec}`, width: w.width, height: w.height });
       this.#ups.push(up);
@@ -179,7 +255,7 @@ class StudioRecorder {
     if (!webcodecsRecording()) return false;
     const up = new Uploader(this.#take, "micro.mp4");
     try {
-      const w = await MicTrackWriter.create(track, (d, _pos) => up.push(new Blob([d.slice()])));
+      const w = await MicTrackWriter.create(track, (d, _pos) => up.push(d.slice()));
       if (!w) return false;
       this.#writers.push({ key: "micro", file: "micro.mp4", w, mime: `audio/mp4;codecs=${w.codec}` });
       this.#ups.push(up);
@@ -214,10 +290,16 @@ class StudioRecorder {
   async stop(duration: number) {
     if (this.phase !== "recording" || !this.#meta) return null;
     this.phase = "finalizing";
+    if (this.#saveTimer) { clearInterval(this.#saveTimer); this.#saveTimer = null; }
     liveFeed.send({ t: "rec-stop", take: this.#take });
     if (this.#phoneAudio) liveFeed.send({ t: "audio-stop", take: this.#take });
     this.#offPacket?.(); this.#offPacket = null;
     if (this.#cam) {
+      const c = this.#cam, secs = (c.lastAt - c.startedAt) / 1000;
+      if (secs > 5) {
+        const fps = (c.frames - 1) / secs, lost = Math.max(0, Math.round(secs * 30) - c.frames);
+        log(fps < 28.5 ? "warn" : "info", `Caméra : ${fps.toFixed(1)} i/s sur ${Math.round(secs)} s (${lost} image(s) perdue(s), ${(100 * lost / (secs * 30)).toFixed(1)} %)`);
+      }
       this.#cam.finish();
       if (this.#cam.frames) this.#meta.tracks.camera = { file: "camera.mp4", startedAt: this.#cam.startedAt, mime: "video/mp4", width: this.#cam.width, height: this.#cam.height };
       this.#cam = null;
@@ -232,6 +314,8 @@ class StudioRecorder {
     await Promise.all(this.#ups.map((u) => u.idle));
     if (this.#phoneAudio) { await Promise.race([this.#phoneAudio, new Promise((r) => setTimeout(r, 15000))]); this.#phoneAudio = null; }
     this.#meta.duration = duration;
+    this.#meta.status = "brut";
+    await this.#saving;
     await fetch(`${API}/take?take=${this.#take}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(this.#meta) });
     const meta = this.#meta;
     this.#meta = null;
