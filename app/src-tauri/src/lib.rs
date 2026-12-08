@@ -28,7 +28,7 @@ fn open_main(app: AppHandle, path: Option<String>) {
 }
 
 /// Position du curseur, relative à l'écran sur lequel il se trouve (0..1), pour le zoom au clic global.
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, Clone)]
 struct CursorRel { x: f64, y: f64, monitor: String }
 
 #[tauri::command]
@@ -42,6 +42,43 @@ fn cursor_rel(app: AppHandle) -> Option<CursorRel> {
         y: ((pos.y - mp.y as f64) / ms.height as f64).clamp(0.0, 1.0),
         monitor: m.name().cloned().unwrap_or_default(),
     })
+}
+
+/// Zoom au double-clic gauche, partout sur le PC, pendant une prise (remplace Ctrl+W, qui volait
+/// le raccourci « fermer l'onglet » aux autres applis). On observe le bouton gauche toutes les 8 ms :
+/// deux appuis rapprochés (délai de double-clic de Windows, moins de 8 px d'écart) = un zoom.
+static DBLCLICK_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[tauri::command]
+fn dblclick_watch(app: AppHandle, enabled: bool) {
+    use std::sync::atomic::Ordering::SeqCst;
+    if !enabled { DBLCLICK_ON.store(false, SeqCst); return; }
+    if DBLCLICK_ON.swap(true, SeqCst) { return; } // déjà actif
+    std::thread::spawn(move || {
+        use windows::Win32::Foundation::POINT;
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetDoubleClickTime, VK_LBUTTON};
+        use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+        let delay = std::time::Duration::from_millis(unsafe { GetDoubleClickTime() } as u64);
+        let (mut was_down, mut last): (bool, Option<(std::time::Instant, POINT)>) = (true, None);
+        while DBLCLICK_ON.load(SeqCst) {
+            let down = unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } as u16 & 0x8000 != 0;
+            if down && !was_down {
+                let mut p = POINT::default();
+                unsafe { let _ = GetCursorPos(&mut p); }
+                let now = std::time::Instant::now();
+                match last {
+                    Some((t, q)) if now - t <= delay && (p.x - q.x).abs() < 8 && (p.y - q.y).abs() < 8 => {
+                        last = None;
+                        // double-clic dans Connector lui-même (boutons du Studio) : pas de zoom
+                        let own = app.webview_windows().values().any(|w| w.is_focused().unwrap_or(false));
+                        if !own { if let Some(c) = cursor_rel(app.clone()) { let _ = app.emit("global-dblclick", c); } }
+                    }
+                    _ => last = Some((now, p)),
+                }
+            }
+            was_down = down;
+            std::thread::sleep(std::time::Duration::from_millis(8));
+        }
+    });
 }
 
 /// Adresses IP du PC, dossier des prises, état du serveur intégré.
@@ -176,7 +213,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
-        .invoke_handler(tauri::generate_handler![open_main, quit_app, cursor_rel, server_info, webcam_status, webcam_enable, set_capture_exclusion, disk_free, memory_status, heartbeat, set_recordings_dir, update::check_update, update::install_update])
+        .invoke_handler(tauri::generate_handler![open_main, quit_app, cursor_rel, server_info, webcam_status, webcam_enable, set_capture_exclusion, disk_free, memory_status, heartbeat, dblclick_watch, set_recordings_dir, update::check_update, update::install_update])
         .setup(|app| {
             // Serveur local : iPhone (HTTPS), interface (HTTP localhost), installation du certificat
             // dossier des prises : Vidéos\Connector (en développement : variable CONNECTOR_RECORDINGS)

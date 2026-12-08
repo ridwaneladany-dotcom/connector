@@ -84,7 +84,7 @@
     (e.target as HTMLInputElement).value = "";
   }
   const recording = $derived(studio.rec === "recording" || studio.rec === "paused");
-  const zoomKeys = $derived(prefs.hotkeys.find((h) => h.id === "zoom")?.keys ?? ["Ctrl", "W"]);
+  const zoomKeys = $derived(prefs.hotkeys.find((h) => h.id === "zoom")?.keys ?? ["Double-clic"]);
   const hoursLeft = $derived(library.freeSpace / (studio.estimatedSizePerMin * 60));
   const twoBlocks = $derived(["moitie", "ecran-large", "toi-grand"].includes(studio.layout));
   const bgKeys = Object.keys(BACKGROUNDS).filter((k) => k !== "image") as Background[];

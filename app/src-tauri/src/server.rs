@@ -217,7 +217,7 @@ pub async fn run(cfg: Config, info: Arc<Mutex<ServerInfo>>) {
             return;
         }
     };
-    let (viewers, _) = broadcast::channel::<Out>(512);
+    let (viewers, _) = broadcast::channel::<Out>(2048);
     let hub = Arc::new(Hub {
         phone: Mutex::new(None),
         phone_gen: Mutex::new(0),

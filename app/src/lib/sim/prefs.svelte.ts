@@ -9,7 +9,7 @@ const KEY = "connector.prefs";
 const defaultHotkeys: Hotkey[] = [
   { id: "rec", label: "Démarrer / arrêter l'enregistrement", keys: ["Ctrl", "Maj", "R"] },
   { id: "pause", label: "Pause / reprise", keys: ["Ctrl", "Maj", "P"] },
-  { id: "zoom", label: "Zoom à la souris (partout)", keys: ["Ctrl", "W"] },
+  { id: "zoom", label: "Zoom à la souris (partout)", keys: ["Double-clic"] },
   { id: "layout", label: "Changer de scène (partout)", keys: ["Ctrl", "1…9"] },
   { id: "marker", label: "Ajouter un marqueur", keys: ["Ctrl", "Maj", "M"] },
   { id: "webcam", label: "Activer / couper la webcam", keys: ["Ctrl", "Maj", "W"] },
@@ -32,7 +32,7 @@ class Prefs {
         if (saved[k] !== undefined) (this as any)[k] = saved[k];
       // migration revue n°4 : nouveaux raccourcis du zoom et des scènes
       for (const h of this.hotkeys) {
-        if (h.id === "zoom" && (h.keys.includes("Clic droit") || h.keys.includes("K"))) { h.keys = ["Ctrl", "W"]; h.label = "Zoom à la souris (partout)"; }
+        if (h.id === "zoom") { h.keys = ["Double-clic"]; h.label = "Zoom à la souris (partout)"; } // 0.2.2 : double-clic gauche
         if (h.id === "layout" && h.keys.includes("Maj")) { h.keys = ["Ctrl", "1…9"]; h.label = "Changer de scène (partout)"; }
       }
     } catch {}

@@ -146,7 +146,7 @@ class StudioRecorder {
     // take.json écrit dès le début (statut « en-cours ») : même si l'app plante, la prise reste visible
     // et récupérable (le serveur la marque « récupérée » quand plus rien n'arrive).
     this.#meta.status = "en-cours";
-    this.#memWarned = 0; this.#ticks = 0;
+    this.#memWarned = 0; this.#ticks = 0; this.#lastCamFrames = -1; this.#camWarned = 0;
     this.#save();
 
     // 1. iPhone : le flux reçu est écrit tel quel en MP4 (le téléphone augmente son débit pendant la prise)
@@ -204,7 +204,7 @@ class StudioRecorder {
     const tracks = { ...m.tracks };
     const c = this.#cam;
     if (c?.frames && c.startedAt) tracks.camera = { file: "camera.mp4", startedAt: c.startedAt, mime: "video/mp4", width: c.width, height: c.height };
-    for (const x of this.#writers) if (x.w.startedAt) tracks[x.key] = { file: x.file, startedAt: x.w.startedAt, mime: x.mime, width: x.width, height: x.height };
+    for (const x of this.#writers) if (x.w.startedAt && !(x.w instanceof ScreenTrackWriter && !x.w.chunks)) tracks[x.key] = { file: x.file, startedAt: x.w.startedAt, mime: x.mime, width: x.width, height: x.height };
     return { ...m, tracks, duration: m.status === "en-cours" ? (Date.now() - m.startedAt) / 1000 : m.duration };
   }
   /** Écrit take.json (les écritures restent dans l'ordre). */
@@ -215,9 +215,21 @@ class StudioRecorder {
     this.#saving = this.#saving.then(() => fetch(`${API}/take?take=${snap.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body })).catch(() => {});
     return this.#saving;
   }
+  #lastCamFrames = -1;
+  #camWarned = 0;
   #tick() {
     this.#save();
     this.#checkMemory(false);
+    // caméra iPhone : plus aucune image depuis 5 s → l'image serait figée dans la vidéo, on prévient tout de suite
+    if (this.#cam) {
+      const f = this.#cam.frames;
+      if (f === this.#lastCamFrames && Date.now() - this.#camWarned > 60_000) {
+        this.#camWarned = Date.now();
+        log("error", "Caméra iPhone : plus d'images depuis 5 s");
+        toasts.show("error", "La caméra iPhone ne répond plus", "Ton visage serait figé dans la vidéo. Vérifie que Safari est ouvert au premier plan sur l'iPhone et que le Wi-Fi est bon.", undefined, 15000);
+      }
+      this.#lastCamFrames = f;
+    }
   }
   /** Mémoire du PC presque pleine = risque de plantage de l'interface : on prévient avant. */
   async #checkMemory(first: boolean) {
@@ -226,15 +238,15 @@ class StudioRecorder {
     const heap = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0;
     if (first || ++this.#ticks % 12 === 0) // une ligne par minute dans le journal (diagnostic)
       log("info", `Mémoire : PC ${m ? `${m.load} % utilisée, ${m.commitFreeMb} Mo encore disponibles` : "?"} · Connector ${Math.round(heap / 1e6)} Mo · envoi en attente ${Math.round(queued / 1e6)} Mo`);
-    if (m && m.commitFreeMb < 2500 && Date.now() - this.#memWarned > 60_000) {
+    if (m && m.commitFreeMb < 1500 && Date.now() - this.#memWarned > 5 * 60_000) {
       this.#memWarned = Date.now();
-      log("warn", `Mémoire du PC presque pleine : ${m.commitFreeMb} Mo disponibles`);
-      toasts.show("warning", "Mémoire du PC presque pleine", `Plus que ${(m.commitFreeMb / 1024).toFixed(1)} Go disponibles. Ferme des onglets ou des applications pour éviter un plantage. La prise est enregistrée au fil de l'eau.`, undefined, 15000);
+      log("warn", `Mémoire vive (RAM) presque pleine : ${m.commitFreeMb} Mo disponibles`);
+      toasts.show("warning", "Mémoire vive (RAM) presque pleine", `Ce n'est pas le disque : il reste ${(m.commitFreeMb / 1024).toFixed(1)} Go de RAM. Ferme des onglets Chrome ou des applications lourdes. La prise continue et est sauvegardée au fil de l'eau.`, undefined, 12000);
     }
     if (queued > 300e6 && Date.now() - this.#memWarned > 60_000) {
       this.#memWarned = Date.now();
       log("error", `Envoi des fichiers en retard : ${Math.round(queued / 1e6)} Mo en attente`);
-      toasts.show("warning", "Enregistrement des fichiers en retard", "Le disque n'arrive pas à suivre. Vérifie l'espace libre du disque.", undefined, 15000);
+      toasts.show("warning", "Enregistrement des fichiers en retard", "Le PC est très chargé : les fichiers s'écrivent avec du retard. Ferme des applications lourdes.", undefined, 15000);
     }
   }
 
@@ -245,6 +257,7 @@ class StudioRecorder {
     try {
       const w = await ScreenTrackWriter.create(track, (d, _pos) => up.push(d.slice()));
       if (!w) return false;
+      w.onProblem = (m) => toasts.show("error", "Capture d'écran", m, undefined, 0);
       this.#writers.push({ key: "ecran", file: "ecran.mp4", w, mime: `video/mp4;codecs=${w.codec}`, width: w.width, height: w.height });
       this.#ups.push(up);
       return true;
@@ -308,6 +321,10 @@ class StudioRecorder {
     await Promise.all(stopped);
     await Promise.all(this.#writers.map(async (x) => {
       await x.w.finish();
+      if (x.w instanceof ScreenTrackWriter && !x.w.chunks) {
+        toasts.show("error", "L'écran n'a pas été enregistré", "L'encodeur vidéo du PC n'a rien produit. Le son est bien enregistré. Redémarre Connector et refais un essai court.", undefined, 0);
+        return;
+      }
       if (x.w.startedAt) this.#meta!.tracks[x.key] = { file: x.file, startedAt: x.w.startedAt, mime: x.mime, width: x.width, height: x.height };
     }));
     this.#writers = [];

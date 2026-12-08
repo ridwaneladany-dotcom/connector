@@ -173,7 +173,7 @@ setInterval(() => {
 }, 1000);
 
 async function pickConfig(width, height) {
-  const base = { width, height, bitrate: bitrateFor(width, height), bitrateMode: "variable", framerate: 30, latencyMode: qmode === "max" || boost > 1 ? "quality" : "realtime", hardwareAcceleration: "prefer-hardware", avc: { format: "annexb" } };
+  const base = { width, height, bitrate: bitrateFor(width, height), bitrateMode: "variable", framerate: 30, latencyMode: qmode === "max" ? "quality" : "realtime", hardwareAcceleration: "prefer-hardware", avc: { format: "annexb" } };
   for (const codec of ["avc1.640028", "avc1.4D0028", "avc1.42E028"]) {
     const cfg = { ...base, codec };
     const sup = await VideoEncoder.isConfigSupported(cfg).catch(() => ({ supported: false }));
@@ -250,14 +250,14 @@ function encodeFrame(raw, capturePerfMs) {
     if (!reconfiguring) configureFor(w, h);
     return;
   }
-  // file d'attente réseau bornée : ~120 ms en aperçu (latence minimale) ; pendant une prise, ~1 s, car une
-  // image perdue = une saccade dans la vidéo enregistrée (revue 0.2.1 : 17 % d'images perdues avant).
-  // En prise, l'encodeur passe aussi en mode « quality » : en « realtime » il saute lui-même des images.
+  // file d'attente réseau bornée : ~120 ms en aperçu, ~250 ms pendant une prise (moins d'images perdues).
+  // 0.2.2 : le mode « quality » de l'encodeur pendant la prise (0.2.1) a été retiré : sur iPhone il
+  // baissait fortement le débit réel et provoquait des arrêts de plusieurs secondes (visage figé).
   const recording = boost > 1;
-  const maxBacklog = Math.max(recording ? 600_000 : 120_000, (encConfig.bitrate / 8) * 1.8 * (recording ? 1 : 0.12));
-  const tooBusy = encoder.encodeQueueSize > (recording ? 5 : 2) || (ws?.bufferedAmount ?? 0) > maxBacklog;
+  const maxBacklog = Math.max(recording ? 250_000 : 120_000, (encConfig.bitrate / 8) * 1.8 * (recording ? 0.25 : 0.12));
+  const tooBusy = encoder.encodeQueueSize > 2 || (ws?.bufferedAmount ?? 0) > maxBacklog;
   // image jetée AVANT l'encodeur : le flux reste décodable, inutile de forcer une image clé
-  // (l'ancienne image clé forcée gonflait le débit et provoquait d'autres pertes en cascade)
+  // (l'image clé forcée gonflait le débit et provoquait d'autres pertes en cascade)
   if (tooBusy || ws?.readyState !== 1) { dropped++; dropsThisSecond++; if (ws?.readyState !== 1) forceKey = true; frame.close(); return; }
   captureTimes.set(frame.timestamp, serverTime(capturePerfMs));
   // pendant une prise : une image clé par seconde (montage plus fluide), sinon toutes les 2 s

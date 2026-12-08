@@ -139,14 +139,11 @@ class Studio {
       else { recorder.logScene(0, this.layout, $state.snapshot(this.settings), this.active.name); recorder.setOverlay($state.snapshot(this.overlay)); }
     }
     this.rec = "recording";
-    // raccourcis système pendant la prise : Ctrl+K zoom à la souris, Ctrl+1…9 scènes, Ctrl+Maj+R arrêt
+    // pendant la prise : double-clic gauche = zoom à la souris, Ctrl+1…9 scènes, Ctrl+Maj+R arrêt
     armRecordingShortcuts({
       scene: (i) => this.setSceneByIndex(i),
       stop: () => this.stop(),
-      zoom: async () => {
-        const c = await cursorRel();
-        if (c) this.triggerZoom(c.x, c.y, true);
-      },
+      zoom: (c) => this.triggerZoom(c.x, c.y, true),
     }).then((d) => (this.#disarm = d)).catch(() => {});
     if (this.prompter.enabled) { this.prompter.position = 0; this.prompter.running = true; }
     this.#timer = setInterval(() => { if (this.rec === "recording") this.elapsed += 0.1; }, 100);

@@ -1,6 +1,6 @@
 {
-  "version": "0.2.1",
-  "file": "Connector_0.2.1_setup.exe",
-  "notes": "Prise sauvegardée en continu (rien perdu si plantage), caméra iPhone sans images perdues, alerte mémoire, relance propre",
-  "date": "2026-11-26T21:52:17.514Z"
+  "version": "0.2.2",
+  "file": "Connector_0.2.2_setup.exe",
+  "notes": "Écran enregistré à nouveau (correctif WebView2), visage plus figé, zoom au double-clic, alerte RAM plus claire",
+  "date": "2026-12-08T17:06:34.161Z"
 }
