@@ -8,12 +8,14 @@
   import type { Lut } from "$lib/lut/lut.svelte";
 
   let {
-    format = "16:9", layout = "bulle", settings = defaultSettings, zoom = null, cursor = null, still = false,
+    format = "16:9", layout = "bulle", settings = defaultSettings, zoom = null, view = null, cursor = null, still = false,
     editable = false, output = true, centerStage = false, live = false,
     screenStream = null, screenSrc = null, cameraSrc = null, time = 0, playing = false, offsets = { camera: 0, screen: 0 }, cameraAudio = false, lut = null, lutIntensity = 1, overlay = null,
     oncontextmenu, onmousemove, onmovecam, onswap, onlogo,
   }: {
     format?: Format; layout?: LayoutId; settings?: LayoutSettings; zoom?: { active: boolean; x: number; y: number; factor: number } | null;
+    /** Vue calculée image par image (éditeur) : prioritaire sur `zoom`, sans animation CSS. */
+    view?: { s: number; cx: number; cy: number } | null;
     cursor?: { x: number; y: number } | null; still?: boolean; editable?: boolean; output?: boolean; centerStage?: boolean; live?: boolean;
     screenStream?: MediaStream | null; screenSrc?: string | null; cameraSrc?: string | null; time?: number; playing?: boolean; offsets?: { camera: number; screen: number }; cameraAudio?: boolean; lut?: Lut | null; lutIntensity?: number; overlay?: Overlay | null;
     oncontextmenu?: (e: MouseEvent, x: number, y: number) => void; onmousemove?: (x: number, y: number) => void;
@@ -38,6 +40,14 @@
     return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
   }
   const pct = (v: number) => `${v * 100}%`;
+  // zoom : la zone autour de la souris est amenée au centre (et ne sort jamais du cadre)
+  const zv = $derived.by(() => {
+    if (view) return view;
+    if (!zoom?.active) return { s: 1, cx: 0.5, cy: 0.5 };
+    const s = zoom.factor, h = 0.5 / s;
+    return { s, cx: Math.min(1 - h, Math.max(h, zoom.x)), cy: Math.min(1 - h, Math.max(h, zoom.y)) };
+  });
+  const zoomCss = $derived(`translate(${(0.5 - zv.cx * zv.s) * 100}%, ${(0.5 - zv.cy * zv.s) * 100}%) scale(${zv.s})`);
 
   // Glisser le logo : position libre, aimantée aux marges et au centre ; molette = taille
   let logoDrag = $state(false);
@@ -106,7 +116,7 @@
     role="presentation"
     oncontextmenu={(e) => { if (!oncontextmenu) return; e.preventDefault(); const p = rel(e, screenEl!); oncontextmenu(e, p.x, p.y); }}
     onmousemove={(e) => { if (onmousemove) { const p = rel(e, screenEl!); onmousemove(p.x, p.y); } }}>
-    <div class="zoomer" style="transform-origin:{pct(zoom?.x ?? 0.5)} {pct(zoom?.y ?? 0.5)}; transform:scale({zoom?.active ? zoom.factor : 1})">
+    <div class="zoomer" class:frame={!!view} style="transform:{zoomCss}">
       {#if screenStream || screenSrc}
         <SyncedVideo stream={screenStream} src={screenSrc} {time} {playing} offset={offsets.screen} fit="contain" />
       {:else}
@@ -120,7 +130,8 @@
     onpointerdown={startDrag}>
     {#if cameraSrc}
       <SyncedVideo src={cameraSrc} {time} {playing} offset={offsets.camera} muted={!cameraAudio} {lut} {lutIntensity} />
-    {:else}
+    {:else if frame.cam.visible}
+      <!-- caméra masquée par la mise en page (écran seul) : on ne décode pas l'iPhone (CPU / GPU / mémoire) -->
       <LiveCamera {output} {centerStage} {live} {lut} {lutIntensity} />
     {/if}
   </div>
@@ -145,7 +156,9 @@
   .round { border-radius: 50%; }
   .ring { box-shadow: 0 0 0 3px #fff, 0 10px 24px rgba(0, 0, 0, 0.45); }
   .shadow:not(.ring) { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4); }
-  .zoomer { position: absolute; inset: 0; transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform-origin 0.6s var(--ease); }
+  /* Studio : entrée/sortie du zoom et suivi de la souris adoucis (courbe façon Apple) */
+  .zoomer { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+  .zoomer.frame { transition: none; }
   .screen { z-index: 1; }
   .cam { z-index: 2; background: #111; }
   /* Relief façon Apple : ombre douce en couches + liseré clair + léger dégradé sur le dessus */

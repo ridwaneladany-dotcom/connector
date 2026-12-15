@@ -75,6 +75,72 @@ pub struct ServerInfo {
     pub error: Option<String>,
 }
 
+/// 0.3.0 : le dossier Connector (Vidéos\Connector) ne contient plus que deux dossiers clairs :
+///   « Vidéos finales » : les vidéos exportées, nommées « date – titre.mp4 » (+ chapitres YouTube en .txt) ;
+///   « Prises (fichiers bruts) » : les pistes séparées de chaque prise (caméra, écran, micro), pour le montage.
+pub const FINAL_DIR: &str = "Vidéos finales";
+pub const RAW_DIR: &str = "Prises (fichiers bruts)";
+
+/// Range les anciennes prises (prise-… et _corbeille à la racine) dans le dossier des fichiers bruts.
+/// Déplacement sur le même disque : instantané, rien n'est copié ni perdu.
+fn organize(root: &std::path::Path, hub: &Hub) {
+    let raw = root.join(RAW_DIR);
+    let _ = std::fs::create_dir_all(&raw);
+    let _ = std::fs::create_dir_all(root.join(FINAL_DIR));
+    let Ok(rd) = std::fs::read_dir(root) else { return };
+    let mut moved = 0;
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !e.path().is_dir() || !(name.starts_with("prise-") || name == "_corbeille") { continue; }
+        let dest = raw.join(&name);
+        if name == "_corbeille" && dest.exists() {
+            for x in std::fs::read_dir(e.path()).into_iter().flatten().flatten() { let _ = std::fs::rename(x.path(), dest.join(x.file_name())); }
+            let _ = std::fs::remove_dir(e.path());
+            continue;
+        }
+        match std::fs::rename(e.path(), &dest) {
+            Ok(_) => moved += 1,
+            Err(err) => hub.log(&format!("rangement de {name} impossible : {err}")),
+        }
+    }
+    if moved > 0 { hub.log(&format!("{moved} prise(s) rangée(s) dans « {RAW_DIR} »")); }
+    // une seule fois : les vidéos déjà exportées apparaissent aussi dans « Vidéos finales »
+    let mark = raw.join(".finales-0.3.0");
+    if mark.exists() { return; }
+    let mut n = 0;
+    for e in std::fs::read_dir(&raw).into_iter().flatten().flatten() {
+        let id = e.file_name().to_string_lossy().to_string();
+        if !id.starts_with("prise-") { continue; }
+        let meta: serde_json::Value = std::fs::read_to_string(e.path().join("take.json")).ok().and_then(|x| serde_json::from_str(&x).ok()).unwrap_or_default();
+        let title = meta["title"].as_str().unwrap_or(&id).to_string();
+        for f in std::fs::read_dir(e.path()).into_iter().flatten().flatten() {
+            let file = f.file_name().to_string_lossy().to_string();
+            if !file.starts_with("export-") || !file.ends_with(".mp4") { continue; }
+            let suffix = if file.contains("9x16") { " (vertical)" } else if file.contains("1x1") { " (carré)" } else { "" };
+            let name = final_name(&title, &id, suffix);
+            if publish_file(&f.path(), &root.join(FINAL_DIR), &name).is_ok() { n += 1; }
+        }
+    }
+    let _ = std::fs::write(&mark, "");
+    if n > 0 { hub.log(&format!("{n} vidéo(s) déjà exportée(s) ajoutée(s) à « {FINAL_DIR} »")); }
+}
+
+/// Nom lisible d'une vidéo finale : le titre, précédé de la date s'il ne la contient pas déjà.
+fn final_name(title: &str, id: &str, suffix: &str) -> String {
+    let date = id.strip_prefix("prise-").and_then(|x| x.get(..10)).unwrap_or("");
+    if title.starts_with("Prise du") || date.is_empty() { format!("{title}{suffix}") } else { format!("{date} – {title}{suffix}") }
+}
+
+/// Place une vidéo dans « Vidéos finales » : lien vers le même fichier (aucun espace disque en plus),
+/// ou copie si le lien est impossible (autre disque).
+fn publish_file(src: &std::path::Path, dir: &std::path::Path, name: &str) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(dir)?;
+    let dest = dir.join(format!("{}.mp4", file_name_safe(name)));
+    let _ = std::fs::remove_file(&dest);
+    if std::fs::hard_link(src, &dest).is_err() { std::fs::copy(src, &dest)?; }
+    Ok(dest)
+}
+
 fn now_ms() -> u128 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
 }
@@ -90,8 +156,11 @@ fn local_ips() -> Vec<IpAddr> {
 }
 
 impl Hub {
-    pub fn rec_dir(&self) -> PathBuf { self.recordings.lock().unwrap().clone() }
-    pub fn set_rec_dir(&self, p: PathBuf) { let _ = std::fs::create_dir_all(&p); *self.recordings.lock().unwrap() = p; }
+    /// Dossier des fichiers bruts des prises (une prise = un sous-dossier prise-…).
+    pub fn rec_dir(&self) -> PathBuf { self.recordings.lock().unwrap().join(RAW_DIR) }
+    /// Dossier des vidéos terminées, celles qu'on publie.
+    pub fn final_dir(&self) -> PathBuf { self.recordings.lock().unwrap().join(FINAL_DIR) }
+    pub fn set_rec_dir(&self, p: PathBuf) { let _ = std::fs::create_dir_all(&p); organize(&p, self); *self.recordings.lock().unwrap() = p; }
     pub fn subscribe(&self) -> broadcast::Receiver<Out> { self.viewers.subscribe() }
     pub fn send_to_phone(&self, text: &str) {
         if let Some(p) = self.phone.lock().unwrap().as_ref() { let _ = p.send(text.to_string()); }
@@ -229,6 +298,7 @@ pub async fn run(cfg: Config, info: Arc<Mutex<ServerInfo>>) {
         ca_pem: certs.2.clone(),
     });
     hub.log("démarrage");
+    organize(&cfg.recordings, &hub);
     let _ = HUB.set(hub.clone());
 
     let app = Router::new()
@@ -240,6 +310,7 @@ pub async fn run(cfg: Config, info: Arc<Mutex<ServerInfo>>) {
         .route("/ws", get(ws_handler))
         .route("/api/upload", post(api_upload))
         .route("/api/take", post(api_take_write).delete(api_take_delete))
+        .route("/api/publish", post(api_publish))
         .route("/api/takes", get(api_takes))
         .route("/api/file", get(api_file))
         .route("/api/log", post(api_log))
@@ -411,6 +482,9 @@ async fn api_upload(State(hub): State<Arc<Hub>>, Query(q): Query<TakeQuery>, bod
     let seq = q.seq.unwrap_or(0);
     let expected = *hub.expected.lock().unwrap().get(&path).unwrap_or(&0);
     if seq != 0 && seq != expected { return err(StatusCode::CONFLICT, "morceau hors d'ordre"); }
+    // seq 0 : on supprime d'abord l'ancien fichier (un nouvel export ne doit pas écraser, à travers le lien,
+    // la vidéo déjà placée dans « Vidéos finales »)
+    if seq == 0 { let _ = tokio::fs::remove_file(&path).await; }
     let f = if seq == 0 { tokio::fs::File::create(&path).await } else { tokio::fs::OpenOptions::new().append(true).open(&path).await };
     let mut f = match f { Ok(f) => f, Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()) };
     let mut stream = body.into_data_stream();
@@ -499,7 +573,7 @@ async fn api_takes(State(hub): State<Arc<Hub>>) -> Response {
         }
     }
     takes.sort_by(|a, b| b["startedAt"].as_f64().unwrap_or(0.0).partial_cmp(&a["startedAt"].as_f64().unwrap_or(0.0)).unwrap_or(std::cmp::Ordering::Equal));
-    ok_json(serde_json::json!({ "dir": hub.rec_dir().to_string_lossy(), "takes": takes }))
+    ok_json(serde_json::json!({ "dir": hub.rec_dir().to_string_lossy(), "final": hub.final_dir().to_string_lossy(), "takes": takes }))
 }
 
 async fn api_file(State(hub): State<Arc<Hub>>, Query(q): Query<TakeQuery>, headers: HeaderMap) -> Response {
@@ -527,6 +601,34 @@ async fn api_file(State(hub): State<Arc<Hub>>, Query(q): Query<TakeQuery>, heade
     }
     Response::builder().header(header::CONTENT_TYPE, mime).header(header::ACCEPT_RANGES, "bytes").header(header::CONTENT_LENGTH, size)
         .body(Body::from_stream(tokio_util::io::ReaderStream::new(f))).unwrap_or_else(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "réponse"))
+}
+
+#[derive(serde::Deserialize)]
+struct PublishReq { take: String, file: String, name: String, chapters: Option<String> }
+
+/// Copie une vidéo exportée dans « Vidéos finales » sous un nom lisible (date – titre.mp4),
+/// avec à côté le texte des chapitres à coller dans la description YouTube.
+async fn api_publish(State(hub): State<Arc<Hub>>, body: String) -> Response {
+    let Ok(r) = serde_json::from_str::<PublishReq>(&body) else { return err(StatusCode::BAD_REQUEST, "requête invalide") };
+    if !safe(&r.take) || !safe(&r.file) { return err(StatusCode::BAD_REQUEST, "nom invalide"); }
+    let src = hub.rec_dir().join(&r.take).join(&r.file);
+    let name = file_name_safe(&r.name);
+    let dir = hub.final_dir();
+    let dest = match publish_file(&src, &dir, &name) { Ok(d) => d, Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()) };
+    let txt = dir.join(format!("{name} - chapitres YouTube.txt"));
+    match r.chapters.filter(|c| !c.trim().is_empty()) {
+        Some(c) => { let _ = tokio::fs::write(&txt, c.replace('\n', "\r\n")).await; }
+        None => { let _ = tokio::fs::remove_file(&txt).await; }
+    }
+    hub.log(&format!("vidéo finale : {}", dest.display()));
+    ok_json(serde_json::json!({ "ok": true, "path": dest.to_string_lossy() }))
+}
+
+/// Nom de fichier Windows valide à partir d'un titre libre.
+fn file_name_safe(s: &str) -> String {
+    let t: String = s.chars().map(|c| if "<>:\"/\\|?*".contains(c) || c.is_control() { '-' } else { c }).collect();
+    let t = t.trim().trim_end_matches(['.', ' ']).chars().take(120).collect::<String>();
+    if t.is_empty() { "Vidéo".into() } else { t }
 }
 
 async fn api_take_delete(State(hub): State<Arc<Hub>>, Query(q): Query<TakeQuery>) -> Response {
@@ -574,6 +676,7 @@ mod tests {
         media("prise-a", "micro.webm", true);
         // B : take.json « en-cours », plus rien n'arrive depuis 2 min → récupérée
         media("prise-b", "camera.mp4", true);
+        media("prise-b", "export-16x9.mp4", true);
         std::fs::write(dir.join("prise-b/take.json"), r#"{"id":"prise-b","title":"Prise B","startedAt":1,"duration":600,"status":"en-cours","tracks":{}}"#).unwrap();
         // C : enregistrement en cours (fichiers récents) → laissée telle quelle
         media("prise-c", "camera.mp4", false);
@@ -584,7 +687,12 @@ mod tests {
             phone: Mutex::new(None), phone_gen: Mutex::new(0), viewers, last_config: Mutex::new(None),
             recordings: Mutex::new(dir.clone()), log_file: dir.join("test.log"), expected: Mutex::new(HashMap::new()), ca_pem: String::new(),
         });
+        // anciennes prises à la racine : rangées dans « Prises (fichiers bruts) »
+        organize(&dir, &hub);
+        assert!(dir.join(FINAL_DIR).is_dir() && !dir.join("prise-a").exists());
+        assert!(dir.join(FINAL_DIR).join("Prise B.mp4").exists(), "ancienne vidéo exportée visible dans Vidéos finales");
         let res = api_takes(State(hub)).await;
+        let dir = dir.join(RAW_DIR);
         let bytes = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
         let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         let get = |id: &str| v["takes"].as_array().unwrap().iter().find(|t| t["id"] == id).cloned().unwrap_or_else(|| panic!("{id} absente"));
@@ -604,7 +712,15 @@ mod tests {
         let c = get("prise-c");
         assert_eq!(c["status"], "en-cours");
         assert!(c.get("recovered").is_none());
-        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    #[test]
+    fn noms_de_fichiers_valides() {
+        assert_eq!(final_name("Prise du 14 décembre à 20:42", "prise-2026-12-14T19-42-11", ""), "Prise du 14 décembre à 20:42");
+        assert_eq!(final_name("Tuto Notion", "prise-2026-12-14T19-42-11", " (vertical)"), "2026-12-14 – Tuto Notion (vertical)");
+        assert_eq!(file_name_safe("2026-12-14 – Tuto : Notion / partie 2?"), "2026-12-14 – Tuto - Notion - partie 2-");
+        assert_eq!(file_name_safe("  ... "), "Vidéo");
     }
 
     #[test]

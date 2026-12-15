@@ -1,6 +1,6 @@
 [package]
 name = "connector"
-version = "0.2.2"
+version = "0.3.0"
 description = "Connector — ton iPhone comme webcam et studio d'enregistrement"
 authors = ["Ridwane Ladany"]
 edition = "2024"

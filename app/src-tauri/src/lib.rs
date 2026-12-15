@@ -46,31 +46,70 @@ fn cursor_rel(app: AppHandle) -> Option<CursorRel> {
 
 /// Zoom au double-clic gauche, partout sur le PC, pendant une prise (remplace Ctrl+W, qui volait
 /// le raccourci « fermer l'onglet » aux autres applis). On observe le bouton gauche toutes les 8 ms :
-/// deux appuis rapprochés (délai de double-clic de Windows, moins de 8 px d'écart) = un zoom.
+/// deux appuis rapprochés (délai de double-clic de Windows, moins de 8 px d'écart) = un double-clic.
+/// 0.3.0 : on note aussi la trajectoire de la souris (~20 fois/s) et l'heure exacte de chaque
+/// double-clic, sur l'horloge de la prise : le zoom de la vidéo finale suit la souris en douceur,
+/// et rien ne dépend des minuteurs de l'interface (ralentis par Windows quand la fenêtre est réduite).
 static DBLCLICK_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[derive(Default)]
+struct PointerLog { cursor: Vec<[f32; 3]>, clicks: Vec<[f32; 3]> }
+static POINTER: Mutex<PointerLog> = Mutex::new(PointerLog { cursor: Vec::new(), clicks: Vec::new() });
+
+#[derive(serde::Serialize, Clone)]
+struct DblClick { x: f64, y: f64, t: f64 }
+
+/// `origin_ms` : heure (ms depuis 1970) du début de la prise ; les temps notés sont relatifs à elle.
 #[tauri::command]
-fn dblclick_watch(app: AppHandle, enabled: bool) {
+fn dblclick_watch(app: AppHandle, enabled: bool, origin_ms: Option<f64>) {
     use std::sync::atomic::Ordering::SeqCst;
     if !enabled { DBLCLICK_ON.store(false, SeqCst); return; }
     if DBLCLICK_ON.swap(true, SeqCst) { return; } // déjà actif
+    *POINTER.lock().unwrap() = PointerLog::default();
+    let origin = origin_ms.unwrap_or(now_ms() as f64);
+    // écrans (position et taille en pixels physiques), lus une fois
+    let screens: Vec<(i32, i32, i32, i32)> = app.available_monitors().unwrap_or_default().iter()
+        .map(|m| (m.position().x, m.position().y, m.size().width as i32, m.size().height as i32)).collect();
     std::thread::spawn(move || {
         use windows::Win32::Foundation::POINT;
         use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetDoubleClickTime, VK_LBUTTON};
         use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+        let rel = |p: POINT| -> (f32, f32) {
+            let (x, y, w, h) = screens.iter().copied().find(|&(x, y, w, h)| p.x >= x && p.x < x + w && p.y >= y && p.y < y + h)
+                .or(screens.first().copied()).unwrap_or((0, 0, 1920, 1080));
+            (((p.x - x) as f32 / w.max(1) as f32).clamp(0.0, 1.0), ((p.y - y) as f32 / h.max(1) as f32).clamp(0.0, 1.0))
+        };
+        let t_now = || ((now_ms() as f64 - origin) / 1000.0) as f32;
         let delay = std::time::Duration::from_millis(unsafe { GetDoubleClickTime() } as u64);
         let (mut was_down, mut last): (bool, Option<(std::time::Instant, POINT)>) = (true, None);
+        let (mut last_pos, mut last_sample, mut tick) = ((-1.0f32, -1.0f32), -10.0f32, 0u32);
         while DBLCLICK_ON.load(SeqCst) {
+            let mut p = POINT::default();
+            unsafe { let _ = GetCursorPos(&mut p); }
+            // trajectoire : toutes les ~48 ms si la souris a bougé, et au moins une fois par seconde
+            tick += 1;
+            if tick % 6 == 0 {
+                let (x, y) = rel(p);
+                let t = t_now();
+                let moved = (x - last_pos.0).abs() > 0.0005 || (y - last_pos.1).abs() > 0.0005;
+                if moved || t - last_sample >= 1.0 {
+                    POINTER.lock().unwrap().cursor.push([(t * 1000.0).round() / 1000.0, (x * 10000.0).round() / 10000.0, (y * 10000.0).round() / 10000.0]);
+                    last_pos = (x, y); last_sample = t;
+                }
+            }
             let down = unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } as u16 & 0x8000 != 0;
             if down && !was_down {
-                let mut p = POINT::default();
-                unsafe { let _ = GetCursorPos(&mut p); }
                 let now = std::time::Instant::now();
                 match last {
                     Some((t, q)) if now - t <= delay && (p.x - q.x).abs() < 8 && (p.y - q.y).abs() < 8 => {
                         last = None;
                         // double-clic dans Connector lui-même (boutons du Studio) : pas de zoom
                         let own = app.webview_windows().values().any(|w| w.is_focused().unwrap_or(false));
-                        if !own { if let Some(c) = cursor_rel(app.clone()) { let _ = app.emit("global-dblclick", c); } }
+                        if !own {
+                            let (x, y) = rel(p);
+                            let t = t_now();
+                            POINTER.lock().unwrap().clicks.push([t, x, y]);
+                            let _ = app.emit("global-dblclick", DblClick { x: x as f64, y: y as f64, t: t as f64 });
+                        }
                     }
                     _ => last = Some((now, p)),
                 }
@@ -79,6 +118,13 @@ fn dblclick_watch(app: AppHandle, enabled: bool) {
             std::thread::sleep(std::time::Duration::from_millis(8));
         }
     });
+}
+
+/// Trajectoire de la souris et double-clics de la dernière prise : { cursor: [[t,x,y]…], clicks: [[t,x,y]…] }.
+#[tauri::command]
+fn pointer_log() -> serde_json::Value {
+    let p = POINTER.lock().unwrap();
+    serde_json::json!({ "cursor": p.cursor, "clicks": p.clicks })
 }
 
 /// Adresses IP du PC, dossier des prises, état du serveur intégré.
@@ -213,7 +259,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
-        .invoke_handler(tauri::generate_handler![open_main, quit_app, cursor_rel, server_info, webcam_status, webcam_enable, set_capture_exclusion, disk_free, memory_status, heartbeat, dblclick_watch, set_recordings_dir, update::check_update, update::install_update])
+        .invoke_handler(tauri::generate_handler![open_main, quit_app, cursor_rel, server_info, webcam_status, webcam_enable, set_capture_exclusion, disk_free, memory_status, heartbeat, dblclick_watch, pointer_log, set_recordings_dir, update::check_update, update::install_update])
         .setup(|app| {
             // Serveur local : iPhone (HTTPS), interface (HTTP localhost), installation du certificat
             // dossier des prises : Vidéos\Connector (en développement : variable CONNECTOR_RECORDINGS)

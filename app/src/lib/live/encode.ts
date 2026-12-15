@@ -75,6 +75,9 @@ export class ScreenTrackWriter {
   #watch: ReturnType<typeof setInterval> | null = null;
   #lastChunks = 0;
   #stuckSince = 0;
+  #healthySince = 0;
+  #encIn = 0;  // images entrées / sorties de l'encodeur actuel (remis à zéro à chaque relance)
+  #encOut = 0;
   onProblem: ((msg: string) => void) | null = null;
 
   static async create(track: MediaStreamTrack, onData: Sink, bitrate = 14_000_000) {
@@ -96,11 +99,19 @@ export class ScreenTrackWriter {
     me.#reader = proc.readable.getReader() as ReadableStreamDefaultReader<VideoFrame>;
     me.#done = me.#loop();
     // surveillance : des images entrent mais rien ne sort pendant 3 s → encodeur bloqué
+    // 0.3.0 : un écran immobile n'envoie AUCUNE image (Windows ne capture que les changements) : ce n'est
+    // pas une panne. Bloqué = des images sont entrées dans l'encodeur, mais aucune n'est sortie depuis 3 s.
     me.#watch = setInterval(() => {
       if (me.failed || !me.#enc) return;
-      if (me.chunks !== me.#lastChunks || me.frames === 0) { me.#lastChunks = me.chunks; me.#stuckSince = 0; return; }
+      const waiting = me.#encIn - me.#encOut; // images envoyées à l'encodeur actuel, pas encore ressorties
+      if (me.chunks !== me.#lastChunks || waiting < 5) {
+        if (me.chunks !== me.#lastChunks) me.#healthySince ||= Date.now();
+        if (me.#healthySince && Date.now() - me.#healthySince > 60_000) me.restarts = 0; // de nouveau sain
+        me.#lastChunks = me.chunks; me.#stuckSince = 0; return;
+      }
       me.#stuckSince ||= Date.now();
-      if (Date.now() - me.#stuckSince > 3000) { me.#stuckSince = 0; me.#recover("aucune image encodée depuis 3 s"); }
+      me.#healthySince = 0;
+      if (Date.now() - me.#stuckSince > 3000) { me.#stuckSince = 0; me.#recover(`${waiting} image(s) bloquée(s) dans l'encodeur depuis 3 s`); }
     }, 1000);
     return me;
   }
@@ -109,6 +120,7 @@ export class ScreenTrackWriter {
     const enc = new VideoEncoder({
       output: (chunk, meta) => {
         if (enc !== this.#enc || !this.#mux) return;
+        this.#encOut++;
         try { addSafe(this.#mux, "video", chunk, meta); this.chunks++; }
         catch (e) { if (++this.muxErrors === 1 || this.muxErrors % 300 === 0) log("error", `MP4 écran (${this.muxErrors}) : ${(e as Error).message}`); }
       },
@@ -116,6 +128,7 @@ export class ScreenTrackWriter {
     });
     enc.configure(cfg);
     this.#enc = enc;
+    this.#encIn = 0; this.#encOut = 0;
     this.#forceKey = true;
   }
 
@@ -152,7 +165,7 @@ export class ScreenTrackWriter {
       // une image clé par seconde → recherche rapide au montage ; et toujours après une relance
       const key = this.#forceKey || f.timestamp - this.#lastKey >= 1_000_000;
       if (key) { this.#lastKey = f.timestamp; this.#forceKey = false; }
-      try { enc.encode(f, { keyFrame: key }); this.frames++; } catch (e) { log("error", `Écran : ${(e as Error).message}`); }
+      try { enc.encode(f, { keyFrame: key }); this.frames++; this.#encIn++; } catch (e) { log("error", `Écran : ${(e as Error).message}`); }
       f.close();
     }
   }

@@ -6,7 +6,8 @@ import { goto } from "$app/navigation";
 import { recorder } from "$lib/live/recorder.svelte";
 import { liveFeed } from "$lib/live/feed.svelte";
 import { audio } from "./audio.svelte";
-import { armRecordingShortcuts, cursorRel } from "$lib/live/hotkeys";
+import { armRecordingShortcuts, cursorRel, pointerLog } from "$lib/live/hotkeys";
+import { buildZooms } from "$lib/zoom";
 
 export type RecState = "idle" | "countdown" | "recording" | "paused";
 export interface ZoomState { active: boolean; x: number; y: number; factor: number }
@@ -63,6 +64,15 @@ class Studio {
   /** true si la prise en cours est réellement enregistrée (iPhone et/ou écran), false = simulation */
   real = $state(false);
   #zoomStart = 0;
+  #zoomGlobal = false;
+  chapters = $state(0);
+  // 0.3.0 : horloge réelle (Date.now). Les minuteurs de l'interface sont fortement ralentis par Windows
+  // quand la fenêtre est réduite : le chrono, les scènes et les zooms se décalaient dans la vidéo.
+  #origin = 0;
+  #pausedAt = 0;
+  #pausedTotal = 0;
+  /** Temps écoulé depuis le début de la prise (s), horloge réelle, pauses comprises (les pistes continuent). */
+  now() { return this.#origin ? (Date.now() - this.#origin) / 1000 : 0; }
   #disarm: (() => Promise<void>) | null = null;
   #follow: ReturnType<typeof setInterval> | null = null;
 
@@ -108,7 +118,7 @@ class Studio {
   #log() {
     if (this.rec === "recording" || this.rec === "paused") {
       this.layoutChanges = [...this.layoutChanges, { t: this.elapsed, layout: this.layout }];
-      if (this.real) recorder.logScene(this.elapsed, this.layout, $state.snapshot(this.settings), this.active.name);
+      if (this.real) recorder.logScene(this.now(), this.layout, $state.snapshot(this.settings), this.active.name);
     }
   }
 
@@ -136,17 +146,20 @@ class Studio {
         format: this.format, mic: audio.isPhone ? null : audio.processedStream, phoneMic: audio.isPhone, // micro choisi (gain / niveau auto) ou micro de l'iPhone
       });
       if (!ok) this.real = false;
-      else { recorder.logScene(0, this.layout, $state.snapshot(this.settings), this.active.name); recorder.setOverlay($state.snapshot(this.overlay)); }
+      else { recorder.logScene(recorder.now(), this.layout, $state.snapshot(this.settings), this.active.name); recorder.setOverlay($state.snapshot(this.overlay)); }
     }
+    this.#origin = this.real ? recorder.origin : Date.now();
+    this.#pausedTotal = 0; this.#pausedAt = 0; this.chapters = 0;
     this.rec = "recording";
     // pendant la prise : double-clic gauche = zoom à la souris, Ctrl+1…9 scènes, Ctrl+Maj+R arrêt
     armRecordingShortcuts({
       scene: (i) => this.setSceneByIndex(i),
       stop: () => this.stop(),
       zoom: (c) => this.triggerZoom(c.x, c.y, true),
-    }).then((d) => (this.#disarm = d)).catch(() => {});
+      chapter: () => this.addChapter(),
+    }, this.#origin).then((d) => (this.#disarm = d)).catch(() => {});
     if (this.prompter.enabled) { this.prompter.position = 0; this.prompter.running = true; }
-    this.#timer = setInterval(() => { if (this.rec === "recording") this.elapsed += 0.1; }, 100);
+    this.#timer = setInterval(() => { if (this.rec === "recording") this.elapsed = this.now() - this.#pausedTotal; }, 100);
     const disk = setInterval(async () => {
       if (this.rec === "idle") { clearInterval(disk); return; }
       await library.refreshDisk();
@@ -154,22 +167,24 @@ class Studio {
     }, 15000);
   }
   togglePause() {
-    if (this.rec === "recording") { this.rec = "paused"; this.prompter.running = false; }
-    else if (this.rec === "paused") { this.rec = "recording"; if (this.prompter.enabled) this.prompter.running = true; }
+    if (this.rec === "recording") { this.rec = "paused"; this.prompter.running = false; this.#pausedAt = Date.now(); }
+    else if (this.rec === "paused") { this.rec = "recording"; this.#pausedTotal += (Date.now() - this.#pausedAt) / 1000; if (this.prompter.enabled) this.prompter.running = true; }
   }
   cancelCountdown() { if (this.rec === "countdown") this.rec = "idle"; }
   async stop() {
     if (this.rec === "countdown") { this.rec = "idle"; return; }
     if (this.rec === "idle") return;
-    this.#disarm?.(); this.#disarm = null;
+    await this.#disarm?.(); this.#disarm = null;
     if (this.#timer) clearInterval(this.#timer);
-    const dur = Math.max(1, this.elapsed);
+    const dur = Math.max(1, this.real ? recorder.now() : this.elapsed);
     this.rec = "idle";
     this.prompter.running = false;
     if (this.zoom.active) this.#endZoom();
     if (this.real) {
       this.real = false;
-
+      // zooms de la vidéo : calculés à partir des double-clics et de la trajectoire de la souris (horloge exacte)
+      const pl = await pointerLog();
+      if (pl) recorder.setPointer(pl.cursor, buildZooms(pl.clicks, pl.cursor, this.zoomFactor, this.zoomIdle, dur));
       const meta = await recorder.stop(dur);
       this.elapsed = 0;
       if (meta) {
@@ -191,7 +206,8 @@ class Studio {
     if (!this.zoomOnClick) return;
     if (this.zoom.active) { this.#endZoom(); return; }
     this.zoom = { active: true, x, y, factor: this.zoomFactor };
-    this.#zoomStart = this.elapsed;
+    this.#zoomStart = this.real ? recorder.now() : this.elapsed;
+    this.#zoomGlobal = global;
     if (this.rec === "recording") this.zoomEvents++;
     this.#armIdle();
     // zoom déclenché par raccourci : la zone suit la souris sur tout l'écran
@@ -199,17 +215,33 @@ class Studio {
       if (!this.zoom.active) { clearInterval(this.#follow!); this.#follow = null; return; }
       const c = await cursorRel();
       if (c) this.followCursor(c.x, c.y);
-    }, 120);
+    }, 100);
   }
   #endZoom() {
-    if (this.real && this.zoom.active) recorder.logZoom({ start: this.#zoomStart, end: this.elapsed, x: this.zoom.x, y: this.zoom.y, factor: this.zoom.factor });
+    // zoom au double-clic (partout) : noté tout de suite (secours en cas de plantage), puis recalculé
+    // plus finement à la fin de la prise depuis le journal de la souris
+    if (this.real && this.zoom.active) recorder.logZoom({ live: this.#zoomGlobal, start: this.#zoomStart, end: recorder.now(), x: this.zoom.x, y: this.zoom.y, factor: this.zoom.factor });
     this.zoom = { ...this.zoom, active: false };
   }
+  /** Aperçu du Studio seulement (la vidéo finale est calculée à part, plus finement) : la zone suit la souris. */
+  #lastCursor = { x: -1, y: -1 };
   followCursor(x: number, y: number) {
     if (!this.zoom.active) return;
+    // la souris bouge (même un peu) : le zoom reste (même règle que le calcul de la vidéo finale)
+    if (Math.abs(x - this.#lastCursor.x) > 0.002 || Math.abs(y - this.#lastCursor.y) > 0.002) { this.#lastCursor = { x, y }; this.#armIdle(); }
     const dx = x - this.zoom.x, dy = y - this.zoom.y;
-    if (Math.abs(dx) > 0.12 || Math.abs(dy) > 0.12) this.zoom = { ...this.zoom, x: this.zoom.x + dx * 0.5, y: this.zoom.y + dy * 0.5 };
-    this.#armIdle();
+    const dead = 0.35 * 0.5 / this.zoom.factor;
+    if (Math.abs(dx) > dead || Math.abs(dy) > dead) {
+      this.zoom = { ...this.zoom, x: Math.abs(dx) > dead ? x - Math.sign(dx) * dead : this.zoom.x, y: Math.abs(dy) > dead ? y - Math.sign(dy) * dead : this.zoom.y };
+    }
+  }
+  /** Chapitre (repère pour YouTube) à l'instant présent : Ctrl+Maj+M pendant la prise. */
+  addChapter() {
+    if (this.rec !== "recording" && this.rec !== "paused") return;
+    this.chapters++;
+    const name = `Chapitre ${this.chapters + 1}`;
+    if (this.real) recorder.logChapter(recorder.now(), name);
+    toasts.show("info", `${name} marqué`, `À ${Math.floor(this.elapsed / 60)} min ${String(Math.floor(this.elapsed % 60)).padStart(2, "0")} s — renomme-le dans l'éditeur.`, undefined, 2500);
   }
   #armIdle() {
     if (this.#zoomTimer) clearTimeout(this.#zoomTimer);

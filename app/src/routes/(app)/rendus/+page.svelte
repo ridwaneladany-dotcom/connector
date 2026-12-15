@@ -38,12 +38,13 @@
               <div class="bar"><i style="width:{j.progress * 100}%"></i></div>
               <div class="t-caption">{j.status === "rendu" ? `${Math.round(j.progress * 100)} % · environ ${duration(j.eta)} restantes` : "Démarre après l'export en cours"} · {j.quality === "haute" ? "Haute qualité" : "Standard"} · {j.fps} i/s · {j.real ? "encodeur matériel" : "simulation"}</div>
             {:else}
-              <div class="t-caption mono">{j.error ?? (j.real ? [library.folder, j.takeId, j.file].join("\\") : `${prefs.folder}\Exports\${j.file}`)}</div>
+              <div class="t-caption mono">{j.error ?? j.path ?? (j.real ? [library.folder, j.takeId, j.file].join("\\") : `${prefs.folder}\Exports\${j.file}`)}</div>
             {/if}
           </div>
           {#if j.status === "fini"}
-            <Button size="sm" icon="play" onclick={() => toasts.show("info", "Lecture", j.file)}>Lire</Button>
-            <Button size="sm" variant="ghost" icon="folder" title="Afficher dans le dossier" onclick={() => toasts.show("info", "Dossier ouvert", `${prefs.folder}\\Exports`)} />
+            {@const full = j.path ?? (j.real ? [library.folder, j.takeId, j.file].join("\\") : null)}
+            <Button size="sm" icon="play" onclick={() => (full ? openFile(full) : toasts.show("info", "Lecture", j.file))}>Lire</Button>
+            <Button size="sm" variant="ghost" icon="folder" title="Afficher dans le dossier" onclick={() => (full ? revealFile(full) : toasts.show("info", "Dossier ouvert", `${prefs.folder}\\Exports`))} />
           {:else if j.status !== "annule"}
             <Button size="sm" variant="ghost" onclick={() => renderQueue.cancel(j.id)}>Annuler</Button>
           {/if}

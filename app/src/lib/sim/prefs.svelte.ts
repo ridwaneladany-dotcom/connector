@@ -10,6 +10,7 @@ const defaultHotkeys: Hotkey[] = [
   { id: "rec", label: "Démarrer / arrêter l'enregistrement", keys: ["Ctrl", "Maj", "R"] },
   { id: "pause", label: "Pause / reprise", keys: ["Ctrl", "Maj", "P"] },
   { id: "zoom", label: "Zoom à la souris (partout)", keys: ["Double-clic"] },
+  { id: "chapter", label: "Nouveau chapitre YouTube (pendant la prise)", keys: ["Ctrl", "Maj", "M"] },
   { id: "layout", label: "Changer de scène (partout)", keys: ["Ctrl", "1…9"] },
   { id: "marker", label: "Ajouter un marqueur", keys: ["Ctrl", "Maj", "M"] },
   { id: "webcam", label: "Activer / couper la webcam", keys: ["Ctrl", "Maj", "W"] },
@@ -34,6 +35,11 @@ class Prefs {
       for (const h of this.hotkeys) {
         if (h.id === "zoom") { h.keys = ["Double-clic"]; h.label = "Zoom à la souris (partout)"; } // 0.2.2 : double-clic gauche
         if (h.id === "layout" && h.keys.includes("Maj")) { h.keys = ["Ctrl", "1…9"]; h.label = "Changer de scène (partout)"; }
+      }
+      // 0.3.0 : raccourci des chapitres
+      if (!this.hotkeys.some((h) => h.id === "chapter")) {
+        const i = this.hotkeys.findIndex((h) => h.id === "zoom");
+        this.hotkeys.splice(i + 1, 0, structuredClone(defaultHotkeys.find((h) => h.id === "chapter")!));
       }
     } catch {}
     this.applyTheme();

@@ -24,6 +24,8 @@
   import { toasts } from "$lib/sim/toast.svelte";
   import { timecode, duration, size } from "$lib/format";
   import { revealFile } from "$lib/platform";
+  import { makeZoomView } from "$lib/zoom";
+  import { chapterList, chaptersText, stamp } from "$lib/chapters";
 
   const take = $derived(library.get(page.params.id ?? ""));
   onMount(() => { if (!library.get(page.params.id ?? "")) library.loadReal(); });
@@ -46,7 +48,7 @@
   let savedFor = "";
   $effect(() => {
     if (!take?.real) return;
-    JSON.stringify([take.title, take.trimStart, take.trimEnd, take.segments, take.zooms, take.overlay]); // dépendances suivies
+    JSON.stringify([take.title, take.trimStart, take.trimEnd, take.segments, take.zooms, take.overlay, take.chapters]); // dépendances suivies
     if (savedFor !== take.id) { savedFor = take.id; return; } // pas d'écriture à l'ouverture
     library.save(take);
   });
@@ -71,7 +73,9 @@
   onDestroy(() => cancelAnimationFrame(raf));
 
   const segment = $derived(take?.segments.find((s) => t >= s.start && t < s.end) ?? take?.segments.at(-1));
-  const zoom = $derived(take?.zooms.find((z) => t >= z.start && t < z.end));
+  // zoom identique à la vidéo finale : il suit la souris en douceur
+  const zoomView = $derived(take ? makeZoomView($state.snapshot(take.zooms), take.cursor) : null);
+  const view = $derived(zoomView?.(t) ?? null);
   const selSegment = $derived(selected?.kind === "segment" ? take?.segments.find((s) => s.id === selected!.id) : undefined);
   const selZoom = $derived(selected?.kind === "zoom" ? take?.zooms.find((z) => z.id === selected!.id) : undefined);
   const pct = (v: number) => (take ? (v / take.duration) * 100 : 0);
@@ -125,6 +129,28 @@
     take.zooms = [...take.zooms, z];
     selected = { kind: "zoom", id: z.id };
   }
+  // ----- chapitres YouTube -----
+  const chapters = $derived(take ? chapterList(take) : []);
+  const manual = $derived(!!take?.chapters?.length);
+  /** Passe de la liste automatique (scènes) à une liste modifiable. */
+  function ensureManual() {
+    if (!take || manual) return;
+    take.chapters = chapters.map((c) => ({ id: library.newZoomId(), t: c.t + take!.trimStart, name: c.name }));
+  }
+  function addChapter() {
+    if (!take) return;
+    ensureManual();
+    if (take.chapters!.some((c) => Math.abs(c.t - t) < 10)) return toasts.show("warning", "Chapitre trop proche", "YouTube demande au moins 10 s entre deux chapitres.");
+    take.chapters = [...take.chapters!, { id: library.newZoomId(), t, name: `Chapitre ${take.chapters!.length + 1}` }].sort((a, b) => a.t - b.t);
+  }
+  function removeChapter(id: number) { if (take?.chapters) take.chapters = take.chapters.filter((c) => c.id !== id); }
+  async function copyChapters() {
+    if (!take) return;
+    const txt = chaptersText(take);
+    if (!txt) return toasts.show("warning", "Pas assez de chapitres", "YouTube en demande au moins 3 (le premier à 00:00), espacés d'au moins 10 s.");
+    await navigator.clipboard.writeText(txt).catch(() => {});
+    toasts.show("success", "Chapitres copiés", "Colle-les dans la description de ta vidéo YouTube.");
+  }
   function deleteSelected() {
     if (!take || !selected) return;
     if (selected.kind === "zoom") take.zooms = take.zooms.filter((z) => z.id !== selected!.id);
@@ -143,6 +169,7 @@
     if (e.key === "Delete" || e.key === "Backspace") deleteSelected();
     if (e.key === "s" || e.key === "S") splitAtPlayhead();
     if (e.key === "z" || e.key === "Z") addZoom();
+    if (e.key === "c" || e.key === "C") addChapter();
   }
 
   function startExport() {
@@ -175,7 +202,7 @@
       <div class="viewer">
         <div class="stage">
           <div class="frame" class:v={format === "9:16"} class:sq={format === "1:1"}>
-            <Composition {format} layout={segment?.layout ?? "bulle"} settings={segment?.settings ?? defaultSettings} zoom={zoom ? { active: true, x: zoom.x, y: zoom.y, factor: zoom.factor } : null}
+            <Composition {format} layout={segment?.layout ?? "bulle"} settings={segment?.settings ?? defaultSettings} {view}
               cameraSrc={take.media?.camera ?? null} screenSrc={take.media?.screen ?? null} time={t} {playing}
               offsets={{ camera: take.offsets?.camera ?? 0, screen: take.offsets?.screen ?? 0 }} cameraAudio={take.cameraAudio ?? false}
               lut={luts.get(luts.studio.id)} lutIntensity={luts.studio.intensity} overlay={take.overlay ?? null} onlogo={take.overlay?.src ? moveLogo : undefined} />
@@ -189,11 +216,12 @@
           <div class="grow"></div>
           <Button size="sm" icon="scissors" title="Couper la mise en page ici (S)" onclick={splitAtPlayhead}>Couper ici</Button>
           <Button size="sm" icon="zoom" title="Ajouter un zoom (Z)" onclick={addZoom}>Ajouter un zoom</Button>
+          <Button size="sm" title="Nouveau chapitre YouTube ici (C)" onclick={addChapter}>+ Chapitre</Button>
           <Button size="sm" variant="ghost" icon="trash" title="Supprimer la sélection (Suppr)" disabled={!selected} onclick={deleteSelected} />
         </div>
 
         <div class="timeline">
-          <div class="labels t-caption"><span>Mise en page</span><span>Zooms</span></div>
+          <div class="labels t-caption"><span>Mise en page</span><span>Zooms</span><span>Chapitres</span></div>
           <div class="tracks" bind:this={track} onpointerdown={scrub} role="slider" tabindex="0" aria-label="Position de lecture" aria-valuemin={0} aria-valuemax={take.duration} aria-valuenow={t}>
             <div class="lane">
               {#each take.segments as s (s.id)}
@@ -207,6 +235,11 @@
               {#each take.zooms as z (z.id)}
                 <button class="zoom" class:sel={selected?.id === z.id} style="left:{pct(z.start)}%;width:{Math.max(0.6, pct(z.end - z.start))}%" title="Zoom ×{z.factor.toFixed(1)} — glisser pour déplacer"
                   onpointerdown={(e) => dragZoom(e, z.id)}><Icon name="zoom" size={11} /></button>
+              {/each}
+            </div>
+            <div class="lane cl">
+              {#each chapters as c, i (i)}
+                <span class="chap" class:auto={!manual} style="left:{pct(c.t + take.trimStart)}%" title="{stamp(c.t, false)} {c.name}">{c.name}</span>
               {/each}
             </div>
             <div class="shade" style="left:0;width:{pct(take.trimStart)}%"></div>
@@ -250,6 +283,28 @@
           <div class="sep"></div>
         {/if}
 
+        <Group title="Chapitres YouTube" footer={manual ? "C : nouveau chapitre à la tête de lecture · pendant la prise : Ctrl+Maj+M" : "Automatiques, d'après tes scènes. Pendant la prise, Ctrl+Maj+M pose un chapitre."}>
+          {@const long = take.trimEnd - take.trimStart >= 3600}
+          {#if manual && take.chapters}
+            {#each take.chapters as mc, i (mc.id)}
+              <div class="chrow">
+                <button class="mono small linkish" onclick={() => (t = mc.t)}>{stamp(i === 0 ? 0 : Math.max(0, mc.t - take.trimStart), long)}</button>
+                <input class="chname" bind:value={mc.name} aria-label="Nom du chapitre" />
+                {#if i > 0}<Button size="sm" variant="ghost" icon="trash" title="Supprimer ce chapitre" onclick={() => removeChapter(mc.id)} />{/if}
+              </div>
+            {/each}
+          {:else}
+            {#each chapters as c, i (i)}
+              <div class="chrow"><button class="mono small linkish" onclick={() => (t = c.t + take.trimStart)}>{stamp(c.t, long)}</button><span class="small grow">{c.name}</span></div>
+            {/each}
+          {/if}
+          <div class="row" style="gap:6px;margin-top:6px">
+            {#if !manual}<Button size="sm" variant="ghost" onclick={ensureManual}>Modifier</Button>{/if}
+            <Button size="sm" onclick={copyChapters}>Copier pour YouTube</Button>
+          </div>
+        </Group>
+        <div class="sep"></div>
+
         <div class="t-label">Rendu de la caméra</div>
         <div><Group><LutPicker target={luts.studio} /></Group></div>
         <div class="sep"></div>
@@ -268,7 +323,7 @@
           <Row label="Images/s"><Segmented size="sm" bind:value={fps} options={[{ value: 30, label: "30" }, { value: 60, label: "60" }]} /></Row>
           <Row label="Volume YouTube" hint="Normalise à −14 LUFS"><Toggle bind:checked={normalize} label="Normaliser le volume" /></Row>
         </Group>
-        {#if take.real}<p class="t-caption" style="margin:0">L'export se fait à la vitesse de la vidéo : garde Connector ouvert pendant ce temps. Le fichier est enregistré dans le dossier de la prise.</p>{/if}
+        {#if take.real}<p class="t-caption" style="margin:0">L'export se fait à la vitesse de la vidéo : garde Connector ouvert pendant ce temps. La vidéo finale arrive dans <b>Vidéos › Connector › Vidéos finales</b>, avec ses chapitres YouTube.</p>{/if}
         <Button variant="primary" size="lg" icon="render" full disabled={!exportFormats.length} onclick={startExport}>
           Exporter {exportFormats.length > 1 ? `${exportFormats.length} formats` : ""}
         </Button>
@@ -308,6 +363,12 @@
   .tracks { position: relative; background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 0; display: flex; flex-direction: column; gap: 6px; cursor: text; touch-action: none; }
   .lane { position: relative; height: 34px; }
   .zl { height: 22px; }
+  .cl { height: 18px; }
+  .chap { position: absolute; top: 2px; transform: translateX(-1px); font-size: 10px; line-height: 14px; padding: 0 5px; border-left: 2px solid var(--blue); color: var(--fg-2, inherit); white-space: nowrap; max-width: 140px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+  .chap.auto { border-left-style: dashed; opacity: 0.75; }
+  .chrow { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+  .chname { flex: 1; min-width: 0; font: inherit; font-size: 13px; border: 1px solid var(--line, #ddd); border-radius: 6px; padding: 3px 6px; background: transparent; color: inherit; }
+  .linkish { border: 0; background: none; padding: 0; color: var(--blue-text, #0052ff); cursor: pointer; min-width: 44px; text-align: left; }
   .seg { position: absolute; top: 0; bottom: 0; border: 0; padding: 0 8px; background: color-mix(in srgb, var(--txt-3) 28%, var(--surface)); border-left: 2px solid var(--bg-2); border-radius: 6px; color: var(--txt); font-size: 11.5px; font-weight: 500; text-align: left; overflow: hidden; white-space: nowrap; cursor: pointer; }
   .seg:hover { background: color-mix(in srgb, var(--txt-3) 40%, var(--surface)); }
   .seg.sel { background: var(--blue); color: #fff; }

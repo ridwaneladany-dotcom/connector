@@ -186,6 +186,7 @@
         <div class="hint t-caption">
           <span>Zoom : <Kbd keys={zoomKeys} /></span>
           <span>Scène : <Kbd keys={["Ctrl", "1…9"]} /></span>
+          <span>Chapitre : <Kbd keys={["Ctrl", "Maj", "M"]} /></span>
         </div>
       </div>
     </div>
@@ -286,7 +287,7 @@
         {#if studio.prompter.enabled}
           <Row label="Texte du prompteur" onclick={() => (prompterDialog = true)}><Icon name="chevron" size={14} /></Row>
         {/if}
-        <Row label="Zoom à la souris" hint="Ctrl + W, dans n'importe quelle app pendant la prise (ou ajoute les zooms au montage)"><Toggle bind:checked={studio.zoomOnClick} label="Zoom au clic" /></Row>
+        <Row label="Zoom à la souris" hint="Double-clic gauche, dans n'importe quelle app pendant la prise : la zone autour de la souris est agrandie et suit la souris en douceur. Double-clic à nouveau (ou souris immobile) pour dézoomer."><Toggle bind:checked={studio.zoomOnClick} label="Zoom au clic" /></Row>
         {#if studio.zoomOnClick}
           <Row label="Grossissement" hint="×{studio.zoomFactor.toFixed(1)}"><div style="width:110px"><Slider bind:value={studio.zoomFactor} min={1.25} max={3} step={0.05} label="Grossissement" /></div></Row>
         {/if}

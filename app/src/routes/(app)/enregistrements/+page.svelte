@@ -14,6 +14,7 @@
   import { duration, size, relativeDate } from "$lib/format";
   import { onMount } from "svelte";
   import { makeThumb } from "$lib/media/thumbs";
+  import { openFile, revealFile } from "$lib/platform";
   // vignettes fixes : générées une seule fois par prise (pas de vidéos lourdes qui tournent ici)
   onMount(async () => {
     await library.loadReal();
@@ -50,11 +51,11 @@
   {#snippet status()}<span class="muted small">{library.takes.length} prises</span>{/snippet}
   {#snippet actions()}
     <Segmented bind:value={filter} options={[{ value: "tout", label: "Tout" }, { value: "brut", label: "À exporter" }, { value: "rendu", label: "Exportés" }]} />
-    <Button icon="folder" onclick={() => toasts.show("info", "Dossier ouvert", prefs.folder)}>Ouvrir le dossier</Button>
+    <Button icon="folder" title="Vidéos › Connector › Vidéos finales : tes vidéos exportées, prêtes à publier" onclick={() => (library.finalFolder ? openFile(library.finalFolder) : toasts.show("info", "Dossier", prefs.folder))}>Vidéos finales</Button>
   {/snippet}
 
   <div class="disk">
-    <div class="row small"><Icon name="folder" size={14} /><span class="mono grow">{library.folder || prefs.folder}</span><span class="muted">{size(library.freeSpace)} libres sur {size(library.totalSpace)}</span></div>
+    <div class="row small"><Icon name="folder" size={14} /><span class="mono grow" title="Fichiers bruts des prises (caméra, écran, micro séparés)">{library.folder || prefs.folder}</span><span class="muted">{size(library.freeSpace)} libres sur {size(library.totalSpace)}</span></div>
     <div class="bar"><i style="width:{(used / library.totalSpace) * 100}%"></i></div>
   </div>
 
@@ -87,7 +88,7 @@
               {#if menuFor === t.id}
                 <div class="menu" role="menu">
                   <button role="menuitem" onclick={() => goto(`/editeur/${t.id}`)}><Icon name="scissors" size={14} /> Ouvrir dans l'éditeur</button>
-                  <button role="menuitem" onclick={() => toasts.show("info", "Dossier ouvert", `${prefs.folder}\\${t.title}`)}><Icon name="folder" size={14} /> Afficher dans le dossier</button>
+                  <button role="menuitem" onclick={() => (t.real && library.folder ? revealFile([library.folder, t.id].join("\\")) : toasts.show("info", "Dossier ouvert", `${prefs.folder}\\${t.title}`))}><Icon name="folder" size={14} /> Afficher les fichiers bruts</button>
                   <button role="menuitem" onclick={() => toasts.show("success", "Pistes brutes exportées", `${t.tracks.length} fichiers copiés`)}><Icon name="render" size={14} /> Exporter les pistes brutes</button>
                   <hr />
                   <button role="menuitem" class="danger" onclick={() => askDelete(t)}><Icon name="trash" size={14} /> Mettre à la corbeille</button>

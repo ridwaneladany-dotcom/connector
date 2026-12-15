@@ -7,6 +7,7 @@ import type { Take } from "$lib/sim/library.svelte";
 import type { Lut } from "$lib/lut/lut.svelte";
 import { LutProcessor } from "$lib/lut/processor";
 import { log } from "$lib/log.svelte";
+import { makeZoomView } from "$lib/zoom";
 
 const API = "http://localhost:8080/api";
 export const OUTPUT: Record<Format, { w: number; h: number; tag: string }> = {
@@ -55,6 +56,8 @@ export async function exportTake(take: Take, o: ExportOptions, onProgress: (p: n
   const lut = o.lut ? new LutProcessor(o.lut, o.lutIntensity) : null;
   const bgCache = new Map<string, HTMLImageElement | null>();
   const logoImg = take.overlay?.src ? await image(take.overlay.src) : null;
+  // zoom qui suit la souris en douceur (même calcul que l'aperçu de l'éditeur)
+  const zoomAt = makeZoomView(take.zooms, take.cursor);
 
   // --- encodeurs ---
   const level = o.fps === 60 ? "2a" : "28";
@@ -198,14 +201,6 @@ export async function exportTake(take: Take, o: ExportOptions, onProgress: (p: n
     return { f, set, layout: seg.layout };
   }
 
-  function zoomAt(t: number) {
-    for (const z of take.zooms) {
-      if (t < z.start - 0.01 || t > z.end + 0.45) continue;
-      const kin = ease((t - z.start) / 0.45), kout = t > z.end ? 1 - ease((t - z.end) / 0.45) : 1;
-      return { s: 1 + (z.factor - 1) * Math.min(kin, kout), x: z.x, y: z.y };
-    }
-    return null;
-  }
 
   function drawFrame(t: number) {
     const { f, set, layout } = frameAt(t);
@@ -240,7 +235,8 @@ export async function exportTake(take: Take, o: ExportOptions, onProgress: (p: n
       ctx.fillStyle = "#000"; ctx.fillRect(x, y, w, h);
       if (scr && scr.videoWidth) {
         const z = zoomAt(t);
-        if (z) { ctx.translate(x + z.x * w, y + z.y * h); ctx.scale(z.s, z.s); ctx.translate(-(x + z.x * w), -(y + z.y * h)); }
+        // la zone autour de la souris (cx, cy) vient au centre du cadre, agrandie z.s fois
+        if (z) { ctx.translate(x + w / 2, y + h / 2); ctx.scale(z.s, z.s); ctx.translate(-(x + z.cx * w), -(y + z.cy * h)); }
         drawFit(ctx, scr, scr.videoWidth, scr.videoHeight, x, y, w, h, "contain");
       }
       ctx.restore();

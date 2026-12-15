@@ -5,6 +5,9 @@ import { toasts } from "./toast.svelte";
 import { exportTake } from "$lib/export/render";
 import type { Lut } from "$lib/lut/lut.svelte";
 import { log } from "$lib/log.svelte";
+import { chaptersText } from "$lib/chapters";
+import { revealFile } from "$lib/platform";
+import { recorder } from "$lib/live/recorder.svelte";
 
 export interface Job {
   id: number;
@@ -22,6 +25,8 @@ export interface Job {
   error?: string;
   eta: number;
   file: string;
+  /** Chemin complet de la vidéo finale (dossier « Vidéos finales »). */
+  path?: string;
 }
 
 let n = 0;
@@ -73,7 +78,17 @@ class RenderQueue {
       const j = this.jobs.find((x) => x.id === job.id);
       if (j) { j.status = "fini"; j.progress = 1; j.file = res.file; }
       take.exports = [...take.exports, { format: job.format, file: res.file }];
-      toasts.show("success", "Export terminé", `${take.title} · ${res.file} (${Math.round(res.bytes / 1e6)} Mo)`);
+      // visible dans « Vidéos finales » sous un nom lisible : « 2026-12-14 – Titre.mp4 » (+ chapitres YouTube)
+      const d = take.date, p2 = (n: number) => String(n).padStart(2, "0");
+      const suffix = job.format === "9:16" ? " (vertical)" : job.format === "1:1" ? " (carré)" : "";
+      const name = take.title.startsWith("Prise du") ? `${take.title}${suffix}` : `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} – ${take.title}${suffix}`;
+      const chapters = job.format === "16:9" ? chaptersText(take) : "";
+      const pub = await fetch("http://localhost:8080/api/publish", { method: "POST", body: JSON.stringify({ take: take.id, file: res.file, name, chapters }) })
+        .then((r) => r.json()).catch(() => null);
+      const shown: string = pub?.path ? (String(pub.path).split(/[\\/]/).pop() ?? "") : "";
+      if (j && pub?.path) { j.path = pub.path; j.file = shown; }
+      toasts.show("success", "Vidéo prête", pub?.path ? `Dans Vidéos › Connector › Vidéos finales : ${shown}${chapters ? " (+ chapitres YouTube)" : ""}` : `${take.title} · ${res.file} (${Math.round(res.bytes / 1e6)} Mo)`,
+        pub?.path ? { label: "Ouvrir le dossier", run: () => revealFile(pub.path) } : undefined);
       await library.loadReal();
     } catch (e) {
       const j = this.jobs.find((x) => x.id === job.id);
@@ -87,10 +102,19 @@ class RenderQueue {
   }
 
   #running = false;
+  #held = false;
   #pump() {
     if (this.#running) return;
     const job = this.jobs.find((j) => j.status === "attente");
     if (!job) return;
+    // 0.3.0 : jamais d'export pendant une prise (il décode deux vidéos et réencode en 1080p : c'est ce qui
+    // a saturé la mémoire du PC le 14/12). Il démarre tout seul dès la fin de la prise.
+    if (job.real && recorder.phase !== "idle") {
+      if (!this.#held) { this.#held = true; toasts.show("info", "Export en attente", "Il démarrera tout seul à la fin de l'enregistrement, pour ne pas ralentir la prise."); }
+      setTimeout(() => this.#pump(), 2000);
+      return;
+    }
+    this.#held = false;
     this.#running = true;
     job.status = "rendu";
     if (job.real) { this.#runReal(job); return; }

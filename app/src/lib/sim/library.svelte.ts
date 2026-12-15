@@ -3,6 +3,7 @@ import type { Format, LayoutId, LayoutSettings, Overlay } from "$lib/layouts";
 
 export interface Segment { id: number; start: number; end: number; layout: LayoutId; settings?: LayoutSettings; name?: string }
 export interface Zoom { id: number; start: number; end: number; x: number; y: number; factor: number }
+export interface Chapter { id: number; t: number; name: string }
 export interface Take {
   id: string;
   title: string;
@@ -24,6 +25,10 @@ export interface Take {
   cameraAudio?: boolean;
   thumb?: string;
   overlay?: Overlay;
+  /** Trajectoire de la souris pendant la prise ([t, x, y], temps de la prise) : le zoom la suit. */
+  cursor?: [number, number, number][];
+  /** Chapitres (repères YouTube) ; le premier (0:00) est implicite. */
+  chapters?: Chapter[];
 }
 
 const API = "http://localhost:8080/api";
@@ -37,17 +42,22 @@ function fromMeta(m: any): Take {
   const files: { name: string; size: number }[] = m.files ?? [];
   const has = (n: string) => files.some((f) => f.name === n && f.size > 0);
   const duration = Math.max(1, m.duration ?? 1);
-  const scenes = [...(m.timeline?.scenes ?? [])].sort((a: any, b: any) => a.t - b.t);
+  // 0.3.0 : temps de la timeline comptés depuis le début de la prise ; on les ramène au temps des pistes
+  const sh = m.timeline?.clock === "origin" && typeof m.startedAt === "number" ? (base - m.startedAt) / 1000 : 0;
+  const scenes = [...(m.timeline?.scenes ?? [])].map((x: any) => ({ ...x, t: Math.max(0, x.t - sh) })).sort((a: any, b: any) => a.t - b.t);
   const segments = (scenes.length ? scenes : [{ t: 0, layout: "bulle" }]).map((sc: any, i: number, arr: any[]) => ({
     id: ++nextId, start: Math.max(0, sc.t), end: arr[i + 1]?.t ?? duration, layout: sc.layout, settings: sc.settings, name: sc.name,
   }));
-  const zooms = (m.timeline?.zooms ?? []).map((z: any) => ({ id: ++nextId, start: z.start, end: z.end, x: z.x, y: z.y, factor: z.factor }));
+  const zooms = (m.timeline?.zooms ?? []).map((z: any) => ({ id: ++nextId, start: Math.max(0, z.start - sh), end: Math.max(0, z.end - sh), x: z.x, y: z.y, factor: z.factor })).filter((z: any) => z.end - z.start > 0.2);
+  const cursor = Array.isArray(m.timeline?.cursor) ? (m.timeline.cursor as [number, number, number][]).map(([t, x, y]) => [t - sh, x, y] as [number, number, number]) : undefined;
+  const chapters = (m.timeline?.chapters ?? []).map((c: any) => ({ id: ++nextId, t: Math.max(0, c.t - sh), name: c.name }));
   const names: Record<string, string> = { camera: "Caméra (iPhone)", ecran: "Écran", micro: "Micro" };
   const fileOf = (k: string) => (tracks[k]?.file as string | undefined) ?? files.find((f) => f.name.startsWith(k + "."))?.name;
   // montage enregistré (titre, coupes, mises en page, zooms, logo) : il remplace la timeline d'origine
   const ed = m.edit;
   const edSegments = ed?.segments?.length ? ed.segments.map((x: any) => ({ ...x, id: ++nextId })) : null;
   const edZooms = Array.isArray(ed?.zooms) ? ed.zooms.map((x: any) => ({ ...x, id: ++nextId })) : null;
+  const edChapters = Array.isArray(ed?.chapters) ? ed.chapters.map((x: any) => ({ ...x, id: ++nextId })) : null;
   return {
     id: m.id, title: m.title ?? m.id, date: new Date(m.startedAt ?? Date.now()), duration, size: files.reduce((a, f) => a + f.size, 0),
     format: (m.format ?? "16:9") as Format, status: m.status ?? "brut",
@@ -59,6 +69,7 @@ function fromMeta(m: any): Take {
     media: Object.fromEntries((["camera", "ecran", "micro"] as const).map((k) => { const f = fileOf(k); return [k === "ecran" ? "screen" : k === "micro" ? "mic" : "camera", f && has(f) ? fileUrl(m.id, f) : undefined]; })),
     offsets: { camera: off("camera"), screen: off("ecran"), mic: off("micro") },
     cameraAudio: false,
+    cursor, chapters: edChapters ?? chapters,
   };
 }
 
@@ -106,9 +117,13 @@ class Library {
       const real = (d.takes ?? []).map(fromMeta);
       this.takes = [...real, ...this.takes.filter((t) => !t.real)];
       this.folder = d.dir;
+      this.finalFolder = d.final ?? "";
     } catch {}
   }
+  /** Fichiers bruts des prises (un sous-dossier par prise). */
   folder = $state("");
+  /** Vidéos terminées, prêtes à publier. */
+  finalFolder = $state("");
   /** Espace libre réel sur le disque du dossier des prises. */
   async refreshDisk() {
     const { diskFree } = await import("$lib/system.svelte");
@@ -147,6 +162,7 @@ class Library {
         edit: {
           trimStart: take.trimStart, trimEnd: take.trimEnd,
           segments: $state.snapshot(take.segments).map(strip), zooms: $state.snapshot(take.zooms).map(strip),
+          chapters: $state.snapshot(take.chapters ?? []).map(strip),
           overlay: take.overlay ? $state.snapshot(take.overlay) : null,
         },
       };

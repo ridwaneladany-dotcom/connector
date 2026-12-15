@@ -80,7 +80,15 @@ export interface TakeMeta {
   duration: number;
   format: string;
   tracks: Record<string, { file: string; startedAt?: number; mime?: string; width?: number; height?: number }>;
-  timeline: { scenes: { t: number; layout: string; settings: unknown; name: string }[]; zooms: { start: number; end: number; x: number; y: number; factor: number }[]; overlay?: unknown };
+  timeline: {
+    scenes: { t: number; layout: string; settings: unknown; name: string }[];
+    zooms: { start: number; end: number; x: number; y: number; factor: number; live?: boolean }[];
+    overlay?: unknown;
+    /** 0.3.0 : temps comptés depuis `startedAt` (horloge réelle), trajectoire souris et chapitres */
+    clock?: "origin";
+    cursor?: [number, number, number][];
+    chapters?: { t: number; name: string }[];
+  };
   status: "brut" | "en-cours";
 }
 
@@ -140,7 +148,7 @@ class StudioRecorder {
     this.error = "";
     this.#take = `prise-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}`;
     const now = Date.now();
-    this.#meta = { id: this.#take, title: opts.title, startedAt: now, duration: 0, format: opts.format, tracks: {}, timeline: { scenes: [], zooms: [] }, status: "brut" };
+    this.#meta = { id: this.#take, title: opts.title, startedAt: now, duration: 0, format: opts.format, tracks: {}, timeline: { scenes: [], zooms: [], clock: "origin" }, status: "brut" };
     this.#recs = []; this.#ups = []; this.#writers = [];
     this.phoneSent = 0; this.phonePending = 0;
     // take.json écrit dès le début (statut « en-cours ») : même si l'app plante, la prise reste visible
@@ -297,7 +305,19 @@ class StudioRecorder {
 
   /** Journal de la prise (appelé par le Studio). */
   logScene(t: number, layout: string, settings: unknown, name: string) { this.#meta?.timeline.scenes.push({ t, layout, settings, name }); }
-  logZoom(z: { start: number; end: number; x: number; y: number; factor: number }) { this.#meta?.timeline.zooms.push(z); }
+  logZoom(z: { start: number; end: number; x: number; y: number; factor: number; live?: boolean }) { this.#meta?.timeline.zooms.push(z); }
+  /** Début de la prise (Date.now()) : origine de tous les temps de la timeline. */
+  get origin() { return this.#meta?.startedAt ?? 0; }
+  /** Temps écoulé depuis le début de la prise, sur l'horloge réelle (s). */
+  now() { return this.#meta ? (Date.now() - this.#meta.startedAt) / 1000 : 0; }
+  setPointer(cursor: [number, number, number][], zooms: { start: number; end: number; x: number; y: number; factor: number }[]) {
+    if (!this.#meta) return;
+    this.#meta.timeline.cursor = cursor;
+    // les zooms notés en direct au double-clic sont remplacés par ceux calculés depuis la souris
+    const kept = this.#meta.timeline.zooms.filter((z: { live?: boolean }) => !z.live);
+    this.#meta.timeline.zooms = [...kept, ...(zooms.length ? zooms : this.#meta.timeline.zooms.filter((z: { live?: boolean }) => z.live))].sort((a, b) => a.start - b.start);
+  }
+  logChapter(t: number, name: string) { if (this.#meta) (this.#meta.timeline.chapters ??= []).push({ t, name }); }
   setOverlay(o: unknown) { if (this.#meta) this.#meta.timeline.overlay = o; }
 
   async stop(duration: number) {

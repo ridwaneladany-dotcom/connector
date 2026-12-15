@@ -1,6 +1,6 @@
 {
-  "version": "0.2.2",
-  "file": "Connector_0.2.2_setup.exe",
-  "notes": "Écran enregistré à nouveau (correctif WebView2), visage plus figé, zoom au double-clic, alerte RAM plus claire",
-  "date": "2026-12-08T17:06:34.161Z"
+  "version": "0.3.0",
+  "file": "Connector_0.3.0_setup.exe",
+  "notes": "Zoom fluide qui suit la souris (double-clic), écran jamais coupé quand il ne bouge pas, vidéos finales rangées dans « Vidéos finales », chapitres YouTube automatiques (Ctrl+Maj+M), export jamais pendant une prise",
+  "date": "2026-12-15T09:03:09.785Z"
 }
